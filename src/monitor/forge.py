@@ -250,6 +250,19 @@ class ForgeRun:
             extra_pool_cost["cost/ref_precompute_input_tokens"] = summary[
                 "ref_precompute_input_tokens"
             ]
+        if "rollout_generations_total" in summary:
+            extra_pool_cost["cost/rollout_generations_total"] = summary[
+                "rollout_generations_total"
+            ]
+            extra_pool_cost["cost/rollout_tokens_total"] = summary[
+                "rollout_tokens_total"
+            ]
+            extra_pool_cost["cost/zero_variance_rollout_tokens_total"] = summary[
+                "zero_variance_rollout_tokens_total"
+            ]
+            extra_pool_cost["cost/rollout_seconds_total"] = summary[
+                "rollout_seconds_total"
+            ]
         self.run.summary.update(
             {
                 "train/optimizer_steps_completed": summary["optimizer_steps"],

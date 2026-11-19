@@ -384,6 +384,8 @@ def test_run_grpo_cpu_end_to_end_with_monitoring_and_checkpoints(
     assert summary["rollout_generations_total"] == 8
     assert summary["rollout_tokens_total"] == 32
     assert summary["zero_variance_rollout_tokens_total"] == 16  # 零方差成本完整入账
+    assert "completed_compute_seconds" in summary
+    assert summary["completed_compute_seconds"] >= 0.0
 
     metrics_lines = [
         json.loads(line)

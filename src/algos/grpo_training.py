@@ -466,6 +466,7 @@ def run_grpo(
         "old_logprobs_seconds_total": 0.0,
         "ref_logprobs_seconds_total": 0.0,
         "policy_update_seconds_total": 0.0,
+        "completed_compute_seconds": 0.0,
         "input_tokens_forward": 0,
         "supervised_tokens_forward": 0,
         "checkpoints": [],
@@ -609,7 +610,7 @@ def run_grpo(
                 phase = "monitoring_start"
                 start_metrics = monitor.run(model, step=0)
                 if start_metrics and tracker is not None:
-                    tracker.log(start_metrics, step=0)
+                    tracker.log_metrics(start_metrics, step=0)
 
             prompt_schedule = _make_prompt_schedule(
                 train_pool,
@@ -951,6 +952,12 @@ def run_grpo(
                         iter_grad_norms.append(grad_norm)
 
                 summary["rollout_steps_completed"] = rollout_step
+                summary["completed_compute_seconds"] = (
+                    summary["rollout_seconds_total"]
+                    + summary["old_logprobs_seconds_total"]
+                    + summary["ref_logprobs_seconds_total"]
+                    + summary["policy_update_seconds_total"]
+                )
                 total_gens = len(sequences)
                 step_metrics: dict[str, Any] = {
                     "train/rollout_step": rollout_step,
@@ -1037,8 +1044,12 @@ def run_grpo(
                 metrics_file.write(json.dumps(step_metrics, ensure_ascii=False) + "\n")
                 metrics_file.flush()
                 if tracker is not None:
-                    tracker.log(
-                        {k: v for k, v in step_metrics.items() if v is not None},
+                    tracker.log_metrics(
+                        {
+                            k: v
+                            for k, v in step_metrics.items()
+                            if isinstance(v, (int, float))
+                        },
                         step=rollout_step,
                     )
                 last_metrics = step_metrics
