@@ -1,0 +1,29 @@
+stage: E1
+algorithm: GRPO
+job_type: eval
+run_id: gllenwu6
+source_training_run_id: 1ywve116
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在冻结 500 题验证集同协议下评测 E1 GRPO 最终 checkpoint（step-000300），与 Initial、SFT、RSFT、RSFT-Matched 和 DPO 做六方法全面对比与 H5 长度诊断。
+observations:
+- 最终 checkpoint（step-000300）完成 500/500 题同协议贪心评测：准确率 316/500 = 63.2%（较 Initial 61.8% 提升 +1.40 pp，较 RSFT 60.8% 提升 +2.40 pp，较 RSFT-Matched 59.6% 提升 +3.60 pp，较官方 SFT 48.6% 提升 +14.60 pp，暂低于 3,697 题离线 DPO 66.0% 差 −2.80 pp）。
+- 配对比较（全部 comparable=true）：
+  - vs Initial：+1.40 pp（60↑ / 53↓，McNemar p = 0.5727）；
+  - vs SFT：+14.60 pp（116↑ / 43↓，McNemar p < 1e-8）；
+  - vs RSFT：+2.40 pp（67↑ / 55↓，McNemar p = 0.3193）；
+  - vs RSFT-Matched：+3.60 pp（72↑ / 54↓，McNemar p = 0.1296）；
+  - vs DPO：−2.80 pp（51↑ / 65↓，McNemar p = 0.2273）。
+- 按 E0.5 固定难度分层：Easy 93.44%（114/122，较 Initial −3.28 pp）、Medium 80.89%（127/157，较 Initial +2.55 pp）、Hard 33.94%（75/221，较 Initial +3.17 pp）。
+- 观测到教科书级的标准 GRPO（per_sequence 1/|o_i|）长度分布分化（直接呼应假设 H5 / Dr.GRPO）：
+  - 正确回答平均长度被明显压短至 251.15 tok（Initial 266.23、DPO 266.57，缩短 15.1 tok）；
+  - 错误回答平均长度仍高达 309.56 tok（正错长度差扩至 58.4 tok，DPO 仅为 32.3 tok）；
+  - P95 长度拉长至 494.2 tok（Initial 465.6、DPO 454.1），截断数升至 20 题（六方法最高，Initial 15、DPO 14）；格式失败归零（0/500）。
+hypotheses_pending_verification:
+- 正确回答变短（266→251）而 P95（466→494）与截断（15→20）反向增加的剪刀差，与 Dr.GRPO 指出的 per_sequence（1/|o_i|）正优势短偏置 + 负优势长错惩罚稀释机制高度吻合；待后续 E3 Dr.GRPO（use_std_norm=False, length_norm=constant）受控消融直接检验。
+- 63.2% vs DPO 66.0% 的差距可能同时来自题目覆盖量（600 vs 3,697）与 per_sequence 长度偏差。
+limitations:
+- 单 seed（42）、单次 500 题贪心评测；尚未评测 GRPO 的采样 Pass@k 曲线以检验分布锐化程度。
+next_actions:
+- 更新六方法总表、6 张高清 PNG 与 P0 学习笔记，随后进入 E3 Dr.GRPO/RLOO 消融或第 5 站 PPO（Value Head + GAE）对比。
+owner_causal_conclusions: []

@@ -446,9 +446,11 @@ def plot_outcomes_and_length(
     ax_right.set_xticks(x)
     ax_right.set_xticklabels(labels, fontsize=9.8, fontweight="bold", rotation=12)
     ax_right.set_ylabel("Response Length (tokens)", fontsize=10.5)
-    ax_right.set_ylim(0, 565)
+    ax_right.set_ylim(0, 605)
     ax_right.set_title("Response Length Distribution", fontsize=11.5, fontweight="bold")
-    ax_right.legend(loc="upper right", frameon=True, framealpha=0.92, fontsize=8.5)
+    ax_right.legend(
+        loc="upper center", ncol=3, frameon=True, framealpha=0.92, fontsize=8.3
+    )
 
     fig.suptitle(
         "GSM8K 500-Val Diagnostics: Outcome Composition & Length Control",
