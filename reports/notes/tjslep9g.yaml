@@ -1,0 +1,28 @@
+stage: E2
+algorithm: RSFT-Matched
+job_type: eval
+run_id: tjslep9g
+source_training_run_id: 5wuvvflr
+source_rollout_pool_run_id: e1g5zq9u
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在冻结 500 题验证集同协议下评测 E2 RSFT-Matched（3,697 题，与 DPO 同题同 chosen），与 DPO、全量 RSFT 和 Initial 做严格配对统计检验。
+observations:
+- 最终 checkpoint（step-000463）完成 500/500 题同协议贪心评测：准确率 298/500 = 59.6%（较 Initial 61.8% 差 −2.2 pp，较全量 RSFT 60.8% 差 −1.2 pp，较官方 SFT 48.6% 高 +11.0 pp）。
+- 关键配对比较（全部 comparable=true）：
+  - **DPO（66.0%）vs RSFT-Matched（59.6%）**：同题池、同 chosen、同 463 步下，DPO 净领先 **+6.40 个百分点**（78 题错→对、46 题对→错，精确双侧 McNemar **p = 0.00516 < 0.01**，统计显著）；
+  - RSFT-Matched vs Initial：−2.20 pp（46↑ / 57↓，McNemar p = 0.3245）；
+  - RSFT-Matched vs RSFT：−1.20 pp（49↑ / 55↓，McNemar p = 0.6241）；
+  - RSFT-Matched vs SFT：+11.00 pp（112↑ / 57↓，McNemar p = 0.000028）。
+- 500 题结果分布：correct 298（59.6%）、incorrect 186（37.2%）、format_failure 0（0.0%）、parse_failure 1（0.2%）、truncated 15（3.0%）；总生成 144,813 token，平均长度 289.63 token，生成耗时 2,317.81 秒。
+- 按 E0.5 固定难度分层对比五方法贪心准确率：
+  - Easy（122 题）：Initial 96.72% / SFT 75.41% / RSFT 94.26% / **RSFT-Matched 97.54%** / DPO 95.08%；
+  - Medium（157 题）：Initial 78.34% / SFT 62.42% / RSFT 77.71% / RSFT-Matched 74.52% / **DPO 82.17%**（较 RSFT-Matched +7.65 pp）；
+  - Hard（221 题）：Initial 30.77% / SFT 23.98% / RSFT 30.32% / RSFT-Matched 28.05% / **DPO 38.46%**（较 RSFT-Matched **+10.41 pp**）。
+hypotheses_pending_verification:
+- 仅靠剔除全对简单题、聚焦 3,697 道混合题并不能带来性能跃升（反而较全量 RSFT 略降 1.2 pp），表明 DPO 在 Medium（+7.65 pp）和 Hard（+10.41 pp）上的显著突破核心来自负样本对比信号与参考模型约束（单 seed 观测，含学习率差异）。
+limitations:
+- 单 seed（42）、单次 500 题贪心评测；与 DPO 之间仍存在学习率差异（1e-5 vs 5e-7）。
+next_actions:
+- 更新全套报告图表（五方法对比）与 P0 学习笔记，随后推进第 4 站在线 GRPO / RLOO。
+owner_causal_conclusions: []

@@ -1,0 +1,20 @@
+stage: E2
+algorithm: RSFT-Matched
+job_type: train
+run_id: 5wuvvflr
+source_rollout_pool_run_id: e1g5zq9u
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在与 E1 DPO 完全一致的 3,697 道混合组（mixed）训练题及逐字一致的 chosen 回答上执行单轮纯正样本微调（463 步，lr=1e-5），严格剥离“题目覆盖范围缩窄”与“负样本排斥 + ref 锚定”各自的贡献。
+observations:
+- 数据与步数严格对齐 DPO：从共享采样池（e1g5zq9u，6,973×4）精确筛出全部 3,697 道混合组题与逐字相同的 chosen 回答（选中 1,089,194 token，与 DPO dpo_selected_chosen_tokens 逐字相等；排除 1,649 道全对题与 1,627 道全错题，池中丢弃 7,431,992 token 完整入账）。
+- 完成 1 epoch、463 连续优化器步（输入 1,467,536 token、监督 1,092,836 token、计算窗口 449.61 秒、端到端 599.69 秒），峰值 allocated 9.38 GiB / reserved 10.60 GiB，0 非有限事件，保存 200/400/463 三个校验 checkpoint。
+- 周期验证监控（4,000 固定验证 token）显示采样熵从 0.3766 降至 0.2965（−21.3%，与全量 RSFT 的 0.2998 基本一致，而 DPO 保持 0.3746）；官方短参考解验证 loss 从 0.7088 升至 0.7822。
+- 最终 checkpoint（step-000463）已自动完成 500 题同协议验证评测（run tjslep9g）：贪心准确率 59.6%（298/500）。
+hypotheses_pending_verification:
+- 在完全相同的 3,697 题与相同正样本上，纯正样本模仿（59.6%）显著低于引入负样本与 ref 锚定的 DPO（66.0%，差值 −6.4 pp，McNemar p=0.0052），排除了“DPO 涨点来自仅挑更难的混合题”这一混淆因素；但仍需注意两者学习率不同（RSFT-Matched 1e-5 延续 SFT/RSFT 统一口径，DPO 为 5e-7 且带 β=0.1 ref 约束）。
+limitations:
+- 单 seed（42）、1 epoch；未额外做 RSFT-Matched 在 lr=5e-7 下的学习率敏感性对照。
+next_actions:
+- 进入第 4 站在线 RL（GRPO / RLOO），检验在线重采样与组内优势能否继续突破 DPO 66.0%。
+owner_causal_conclusions: []

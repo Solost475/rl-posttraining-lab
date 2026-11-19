@@ -31,7 +31,7 @@
 
 ## 当前任务与阶段
 
-当前任务：**第 3 站 E1 DPO 已全部完成并同步 Forge，首次显著突破共同起点：验证集贪心准确率跃升至 66.0%（330/500，较 Initial 61.8% 提升 +4.2 pp，较 RSFT 60.8% 提升 +5.2 pp [McNemar p=0.023]，较官方 SFT 48.6% 提升 +17.4 pp；Hard 难题暴涨 +7.69 pp，且无长度膨胀、验证熵保持 0.3746）。下一步可先快速补跑 E2 RSFT-Matched（严格同题池剥离负样本贡献），或直接进入第 4 站：E1 GRPO / RLOO 在线 RL。最终 test 封存。**
+当前任务：**E2 `RSFT-Matched` 严格同题池对照已全部完成、同步 Forge 并更新 5 方法 PNG 图表与 P0 笔记：验证集贪心 `59.6%`（298/500），在完全相同的 3,697 题与逐字一致 `chosen` 下，DPO（`66.0%`）净胜 **`+6.40 pp`**（78↑/46↓，McNemar `p = 0.00516 < 0.01`，Hard 题净胜 `+10.41 pp`），彻底排除了“题池筛选效应”。当前正式进入第 4 站：E1 GRPO / RLOO 在线 RL（核心模块与 430 项离线 CPU 测试已验收，即将执行 GPU 集成检查 → 16 题过拟合预检 → 正式训练）。最终 test 封存。**
 
 | 部分 | 状态 | 验收依据或待完成事项 |
 | --- | --- | --- |
@@ -48,8 +48,8 @@
 | E1 SFT 训练、监控与同协议验证 | 已完成（单seed配置） | seed42/1epoch/872步与完整500题评测均完成；SFT48.6% vs Initial61.8%，下降13.2个百分点，参考loss下降但任务表现变差，机制待诊断 |
 | E1 共享离线采样池与 RSFT 训练验证 | 已完成（单seed配置） | 6,973×4 采样池（8.52M token）与 5,346 题 RSFT（669 步）完成；验证贪心 60.8%（较同超参 SFT +12.2 pp，Easy 回升 +18.85 pp，格式失败归零） |
 | E1 DPO 训练、监控与同协议验证 | 已完成（单seed配置） | 复用 3,697 混合组对（`beta=0.1, lr=5e-7, 463步`），验证贪心 **66.0%**（超 Initial **+4.2 pp**、超 RSFT **+5.2 pp**，Hard 难题 **+7.69 pp**，无长度膨胀） |
-| SFT 配对复核材料 | 已生成；按最新定位改为样例复盘 | 40题固定试标＋168条变化＋500条完整并排材料保留；结论已总结至 `learning_notes.md` |
-| E1–E6 方法比较、消融与最终报告 | 进行中（Initial/SFT/RSFT/DPO 已完成） | 已有 Initial 61.8%、SFT 48.6%、RSFT 60.8%、DPO 66.0%；下一步可选跑 E2 RSFT-Matched 或直接进入第 4 站 GRPO/RLOO 与第 5 站 PPO |
+| E2 RSFT-Matched 同题池严格对照 | 已完成（单seed配置） | 同 3,697 混合题、同 `chosen`（1,089,194 tok）、同 463 步，验证贪心 **59.6%**（298/500）；同题池下 DPO 净胜 **`+6.40 pp`**（McNemar `p=0.00516`，Hard `+10.41 pp`） |
+| E1–E6 方法比较、消融与最终报告 | 进行中（Initial/SFT/RSFT/RSFT-Matched/DPO 已完成） | 已有 5 方法同协议对比与 5 张高清 PNG 图；当前推进第 4 站 GRPO/RLOO 在线 RL，随后第 5 站 PPO |
 
 ## 已完成记录
 
@@ -656,6 +656,17 @@ GPU 检查实际使用：
 - 按用户路线安排（先 1 → 再 3 → 再 2），新增并锁定 `matplotlib==3.11.2`（`uv add matplotlib`，96 个依赖兼容检查通过），新建 [src/monitor/plots.py](src/monitor/plots.py) 与单元测试 [tests/test_plots.py](tests/test_plots.py)，并扩展 [scripts/make_report.py](scripts/make_report.py)。
 - `uv run python scripts/make_report.py` 现可自动校验已登记评测与 E0.5 `difficulty_groups.json` 的 SHA-256，在 `experiments.csv` 中新增 `easy_pct/medium_pct/hard_pct` 三列，并自动输出 5 张 200-DPI 无头渲染高清 PNG 到 `outputs/plots/`（排除在 Git 外）：`overall_accuracy_vs_passk.png`、`difficulty_stratified_accuracy.png`、`outcomes_and_length.png`、`initial_pass_at_k.png`、`dpo_training_dynamics.png`。
 - 验证结果：Ruff 检查与 71 文件格式通过，离线测试 **419 passed、3 skipped、0 warnings**，实际生成的 PNG 经人工视觉复核确认布局清晰无遮挡。已同步更新 [learning_notes.md](reports/notes/learning_notes.md) 说明并推送至 `origin/main`。下一步按序推进 E2 `RSFT-Matched`。
+
+### 2026-11-19：E2 `RSFT-Matched` 严格同题池对照验收通过（DPO 净胜 +6.40 pp, p=0.0052）
+
+- 使用 [configs/rsft_matched_gsm8k_seed42.yaml](configs/rsft_matched_gsm8k_seed42.yaml) 从共享采样池 `e1g5zq9u` 严格筛选与 DPO 100% 相同的 `3,697` 道混合组题及逐字一致的 `chosen` 回答（选中 `1,089,194` token，与 DPO `dpo_selected_chosen_tokens` 相等；池中丢弃 `7,431,992` token 完整入账），完成 463 步全参数训练与自动 500 题同协议验证评测（`exit code = 0`）：
+  - **训练 Run**：[E2-RSFT-Matched-train-gsm8k-train3697-ts42-monitor-v1](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/5wuvvflr)（ID `5wuvvflr`，本地 `outputs/rsft_matched/rsft_matched-train-k6hqi9ri`）。输入 1,467,536 token、监督 1,092,836 token、计算 449.61s / 端到端 599.69s，峰值 allocated 9.38 GiB / reserved 10.60 GiB，0 非有限事件；周期验证采样熵从 `0.3766` 收缩至 `0.2965`（−21.3%，对比 DPO `0.3746`）。
+  - **评测 Run**：[E2-RSFT-Matched-eval-gsm8k-val500-ts42-es42](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/tjslep9g)（ID `tjslep9g`，本地 `outputs/rsft_matched/evaluation/gsm8k-validation-5rkoknfm`，登记文件 [reports/runs/tjslep9g.yaml](reports/runs/tjslep9g.yaml)）。
+- **核心验证与配对统计结果（全部 `comparable=true`）**：
+  - 正确 **298/500 = 59.6%**，数值错误 186、**格式失败 0**、解析失败 1、截断 15，平均长度 289.63 token（144,813 token / 2,317.81s）。
+  - **DPO（66.0%）vs RSFT-Matched（59.6%）**：同题池、同 `chosen`、同 463 步下 DPO 净胜 **`+6.40 pp`**（78 题错→对、46 题对→错，精确双侧 McNemar **`p = 0.00516 < 0.01`**）；
+  - 分层表现：Easy **`97.54%`**（五方法最高）、Medium `74.52%`（DPO `82.17%`，+7.65 pp）、Hard `28.05%`（DPO `38.46%`，**+10.41 pp**）。彻底排除“DPO 涨点来自剔除简单题”的混淆解释。
+- 已写入阶段笔记 [5wuvvflr.yaml](reports/notes/5wuvvflr.yaml) 与 [tjslep9g.yaml](reports/notes/tjslep9g.yaml) 并同步 Forge；重跑 `scripts/make_report.py` 生成 5 方法 `experiments.csv` 与 5 张高清 PNG（视觉复核通过）；按 P0 优先级同步更新 [learning_notes.md](reports/notes/learning_notes.md)（升级五方法总表/流程图/成本账本、新增 E2 章节与面试题 25）及 [PROJECT_PLAN.md](PROJECT_PLAN.md)。未解决阻塞项：无。
 
 ## 当前任务的操作与验收
 
