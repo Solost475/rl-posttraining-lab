@@ -1,0 +1,29 @@
+stage: E1
+algorithm: DPO
+job_type: eval
+run_id: kwkfd54g
+source_training_run_id: yb7jnxxk
+source_rollout_pool_run_id: e1g5zq9u
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在与 Initial、SFT、RSFT 完全相同的冻结 500 题验证集协议下评测 E1 DPO 最终 checkpoint，检验负样本排斥与参考模型锚定能否突破共同 Initial（61.8%）。
+observations:
+- 最终 checkpoint（step-000463）完成 500/500 题同协议贪心验证评测：准确率 330/500 = 66.0%（95% Wilson 区间 61.74%–70.01%）。
+- 配对比较（全部 comparable=true）：
+  - 对比共同 Initial（61.8%，309/500）：净提升 +4.2 个百分点（66 题错→对、45 题对→错、389 题不变，精确双侧 McNemar p = 0.05716）；
+  - 对比 E1 RSFT（60.8%，304/500）：净提升 +5.2 个百分点（74 题错→对、48 题对→错，精确双侧 McNemar p = 0.02322）；
+  - 对比官方参考解 SFT（48.6%，243/500）：净提升 +17.4 个百分点（131 题错→对、44 题对→错，p < 1e-10）。
+- 500 题结果分布：correct 330（66.0%）、incorrect 154（30.8%，Initial 为 167）、format_failure 0（0.0%，Initial 为 7）、parse_failure 2（0.4%）、truncated 14（2.8%，Initial 为 15）。
+- 回答长度无膨胀：平均生成 284.08 token（Initial 290.54、RSFT 286.34），总生成 142,038 token，生成耗时 2,311.10 秒。
+- 按 E0.5 固定难度分层对比四方法贪心准确率：
+  - Easy（122 题）：Initial 96.72% / SFT 75.41% / RSFT 94.26% / DPO 95.08%；
+  - Medium（157 题）：Initial 78.34% / SFT 62.42% / RSFT 77.71% / DPO 82.17%（较 Initial +3.83 pp）；
+  - Hard（221 题）：Initial 30.77% / SFT 23.98% / RSFT 30.32% / DPO 38.46%（较 Initial +7.69 pp，较 RSFT +8.14 pp）。
+hypotheses_pending_verification:
+- 收益主要集中在 Medium（+3.83 pp）与 Hard（+7.69 pp）题目，符合“负样本显式压制高概率错误推理分支”的预期；但对比 Initial 为单 seed 结果（McNemar p=0.057 接近 0.05 边界），仍需多 seed 或 E2 RSFT-Matched 进一步巩固。
+- 未出现 H3 担忧的回答变长，可能因本采样池中 rejected 原本比 chosen 平均长 16.84 token（含 237 条截断负样本），使 DPO 反而惩罚了冗长错误轨迹。
+limitations:
+- 单 seed（42）、单次 500 题贪心评测；尚未评测 DPO 的 Pass@k 曲线以检验多样性是否收缩。
+next_actions:
+- 视节奏补跑 E2 RSFT-Matched 或直接进入第 4 站在线 RL（GRPO / RLOO），对比在线采样能否进一步逼近 Pass@8=81.4% 上限。
+owner_causal_conclusions: []

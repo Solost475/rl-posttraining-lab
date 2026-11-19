@@ -1,0 +1,24 @@
+stage: E1
+algorithm: DPO
+job_type: train
+run_id: yb7jnxxk
+source_rollout_pool_run_id: e1g5zq9u
+source_evaluation_run_id: kwkfd54g
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 复用共享离线采样池中的 3,697 道混合组题目构造正负偏好对，以冻结 Initial 为参考模型预计算 ref_logps，运行 E1 DPO 训练（beta=0.1, lr=5e-7, 1 epoch）并观测隐式奖励、chosen/rejected 对数概率演化与熵保持。
+observations:
+- 完成 3,697 对偏好样本预计算（166.96 秒，2,997,326 输入 token，batch=1 消除 bf16 舍入漂移）及 1 epoch / 463 连续优化器步训练（总输入 5,994,652 token，监督回答 2,247,926 token，计算窗口 906.61 秒，本地总耗时 1,242.37 秒，峰值 allocated 10.33 GiB / reserved 11.44 GiB）。
+- 关联采样池总成本（8,521,186 token）与 DPO 筛除丢弃成本（6,280,788 token）完整入账并同步至 Forge summary；训练偏好池中 chosen 均长 295.60 token、rejected 均长 312.44 token（diff = -16.84 token）。
+- 数值与收敛轨迹健康（0 次非有限事件）：step 1 损失精确为 0.693147（ln 2）、logratio=0.0；前 50 步至末 50 步平均 loss 由 0.6895 稳步降至 0.5263，偏好分类准确率由 51.5% 升至 67.0%，隐式奖励边距 margin 由 +0.0082 升至 +0.8499。
+- 观测到经典 DPO 现象（chosen logp 同步小幅下降）：末 50 步平均 r_chosen = -0.3230、r_rejected = -1.1729，两者同向下降但 rejected 下降幅度约为 chosen 的 3.6 倍，净边距持续扩大。
+- 周期验证采样熵在 step 0/200/400/463 保持高度稳定（0.3766 / 0.3763 / 0.3759 / 0.3746，降幅仅 0.5%），显著高于 RSFT 的终态熵（0.2998）。
+hypotheses_pending_verification:
+- DPO 末期 r_chosen 轻度为负未损害生成质量，反而带来 +4.2 pp 准确率跃升；若继续增大 epoch 或 lr 是否会触发 chosen logp 塌缩有待后续消融检验。
+- 相比 RSFT（lr=1e-5, 5,346 题），本次 DPO 同时改变了目标函数（引入负样本+ref）、题目子集（3,697 混合题）与学习率（5e-7），需要 E2 RSFT-Matched 进一步剥离题目覆盖与负样本贡献。
+limitations:
+- 单训练 seed=42、单套预设超参（beta=0.1, lr=5e-7），尚未做多 seed 复验与 beta 敏感性消融。
+- 全 463 步裁剪前梯度范数均大于 1.0（因 DPO 序列总对数概率求和尺度较大，梯幅天然高于逐 token 平均的 SFT）。
+next_actions:
+- 运行 E2 RSFT-Matched（严格同 3,697 混合题与相同 chosen）或直接进入第 4 站在线 RL（GRPO / RLOO），并继续补齐 DPO 的 500×8 温度采样 Pass@k 检验多样性变化。
+owner_causal_conclusions: []

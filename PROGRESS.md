@@ -30,7 +30,7 @@
 
 ## 当前任务与阶段
 
-当前任务：**第 3 站 E1 DPO 核心实现、416 项离线测试与 2 步真实 GPU 集成验证已全部通过；正式 E1 DPO 训练（3,697 对偏好样本、beta=0.1、lr=5e-7、463 步）及自动 500 题验证集评测已在后台运行并实时同步 Forge (`yb7jnxxk`)。完成后将对比 Initial (61.8%) / SFT (48.6%) / RSFT (60.8%) 并同步推进 E2 RSFT-Matched 与学习笔记。最终 test 封存。**
+当前任务：**第 3 站 E1 DPO 已全部完成并同步 Forge，首次显著突破共同起点：验证集贪心准确率跃升至 66.0%（330/500，较 Initial 61.8% 提升 +4.2 pp，较 RSFT 60.8% 提升 +5.2 pp [McNemar p=0.023]，较官方 SFT 48.6% 提升 +17.4 pp；Hard 难题暴涨 +7.69 pp，且无长度膨胀、验证熵保持 0.3746）。下一步可先快速补跑 E2 RSFT-Matched（严格同题池剥离负样本贡献），或直接进入第 4 站：E1 GRPO / RLOO 在线 RL。最终 test 封存。**
 
 | 部分 | 状态 | 验收依据或待完成事项 |
 | --- | --- | --- |
@@ -43,11 +43,12 @@
 | E0.3 Qwen2.5-0.5B-Instruct 冒烟测试 | 已完成 | 完整 GPU 报告 status=passed：128 个新增 token 正常 EOS，loss 有限，290 个梯度张量均有限且非零，未更新权重；范围为基础 HF 环境链路 |
 | E0.4 数据划分、验证器、贪心评测与 Initial 基线 | 已完成 | 500 题完整验证评测完成：309/500（61.8%），人工核对记录 60 条、验证器 122 项测试通过；最终测试集未访问 |
 | E0 补充：随机采样、Pass@k 与难度分组 | 已完成 | 500 题×8 次（T=1.0, top_k=0）完成：Pass@1/2/4/8 为 41.18%/57.28%/70.90%/81.40%，mixed 有效组 76.2%，固定难度分层已落盘并同步 Forge |
-| 阶段记录与 Forge 实验跟踪 | 已完成（Initial、SFT、采样池、RSFT） | 全部训练、采样池与同协议评测均已同步私有 Forge 并生成三方法对比总表 `experiments.csv` |
+| 阶段记录与 Forge 实验跟踪 | 已完成（Initial、SFT、采样池、RSFT、DPO） | 全部训练、采样池与同协议评测均已同步私有 Forge 并生成四方法对比总表 `experiments.csv` |
 | E1 SFT 训练、监控与同协议验证 | 已完成（单seed配置） | seed42/1epoch/872步与完整500题评测均完成；SFT48.6% vs Initial61.8%，下降13.2个百分点，参考loss下降但任务表现变差，机制待诊断 |
 | E1 共享离线采样池与 RSFT 训练验证 | 已完成（单seed配置） | 6,973×4 采样池（8.52M token）与 5,346 题 RSFT（669 步）完成；验证贪心 60.8%（较同超参 SFT +12.2 pp，Easy 回升 +18.85 pp，格式失败归零） |
+| E1 DPO 训练、监控与同协议验证 | 已完成（单seed配置） | 复用 3,697 混合组对（`beta=0.1, lr=5e-7, 463步`），验证贪心 **66.0%**（超 Initial **+4.2 pp**、超 RSFT **+5.2 pp**，Hard 难题 **+7.69 pp**，无长度膨胀） |
 | SFT 配对复核材料 | 已生成；按最新定位改为样例复盘 | 40题固定试标＋168条变化＋500条完整并排材料保留；结论已总结至 `learning_notes.md` |
-| E1–E6 方法比较、消融与最终报告 | 进行中（Initial/SFT/RSFT 已完成，DPO 运行中） | 已有 Initial 61.8%、SFT 48.6%、RSFT 60.8%；E1 DPO（`yb7jnxxk`）正式训练与 500 题评测运行中，随后推进 E2 RSFT-Matched、GRPO/RLOO 与 PPO |
+| E1–E6 方法比较、消融与最终报告 | 进行中（Initial/SFT/RSFT/DPO 已完成） | 已有 Initial 61.8%、SFT 48.6%、RSFT 60.8%、DPO 66.0%；下一步可选跑 E2 RSFT-Matched 或直接进入第 4 站 GRPO/RLOO 与第 5 站 PPO |
 
 ## 已完成记录
 
@@ -625,12 +626,28 @@ GPU 检查实际使用：
 - 验证结果：`git check-ignore -v` 确认 `reports/runs/642xtd8x.yaml` 不再被忽略，同时 `data/initial_model.json`、`data/processed/` 与 `outputs/` 仍正常忽略；`git status --untracked-files=all` 确认所有待跟踪文件均符合规范，无大体积权重、数据集或凭证混入。
 - 已完成远端创建与首次推送：通过本机 GitHub CLI（`gh 2.105.0`）登录账号 `Solost475`，配置 Git 身份（`Solost475` / `88924683+Solost475@users.noreply.github.com`）与 `gh auth setup-git` 凭据；提交前检查全部通过（`ruff check`、`ruff format --check`、`pytest` 416 passed / 3 skipped、文件体积与密钥扫描无异常），已完成首次提交 `4712035`（103 个文件），创建 **Private** 仓库 `https://github.com/Solost475/rl-posttraining-lab` 并推送到 `origin/main`（`gh repo view` 核验 `isPrivate=true`）。后续每个验收里程碑按规范提交并推送。
 
+### 2026-11-19：E1 DPO 正式训练与完整 500 题同协议评测验收通过（跃升至 66.0%）
+
+- 后台训练＋自动最终评测任务 `exit code = 0`，两条 Forge 运行均 `finished`：
+  - **训练 Run**：[E1-DPO-train-gsm8k-pairs3697-ts42-monitor-v1](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/yb7jnxxk)（ID `yb7jnxxk`，本地目录 `outputs/dpo/dpo-train-jtu8w_f7`）。完成 3,697 对偏好样本预计算（166.96 秒）与 463 连续优化器步（总输入 5,994,652 token、监督 2,247,926 token、计算窗口 906.61 秒、本地耗时 1,242.37 秒，峰值 allocated 10.33 GiB / reserved 11.44 GiB，0 非有限事件），保存 `200/400/463` 三个校验 checkpoint。
+  - **训练曲线健康**：step 1 精确为 `loss=0.693147, margin=0.0`；前 50 步至末 50 步均值 `loss: 0.6895 → 0.5263`、`rewards_accuracy: 51.5% → 67.0%`、`rewards_margin: +0.0082 → +0.8499`（观测到 `r_chosen: +0.010 → -0.323`、`r_rejected: +0.001 → -1.173`，rejected 下降快 3.6 倍）；周期验证采样熵高度稳定（`0.3766 → 0.3746`，仅降 0.5%，对比 RSFT 降至 `0.2998`）。
+  - **评测 Run**：[E1-DPO-eval-gsm8k-val500-ts42-es42](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/kwkfd54g)（ID `kwkfd54g`，本地目录 `outputs/dpo/evaluation/gsm8k-validation-dg8wvqkb`，登记文件 [reports/runs/kwkfd54g.yaml](reports/runs/kwkfd54g.yaml)）。
+- **核心验证结果（严格同协议 500 题贪心）**：
+  - 正确 **330/500 = 66.0%**，数值错误 154（30.8%），**格式失败 0（0.0%）**，解析失败 2（0.4%），截断 14（2.8%）；总生成 142,038 token，平均回答长度 **284.08 token**（较 Initial `290.54` 略短，无长度膨胀）。
+  - **四方法配对对比（全部 `comparable=true`）**：
+    - 对比 Initial（`61.8%`）：**+4.2 pp**（66 题错→对、45 题对→错，精确双侧 McNemar `p = 0.05716`）；
+    - 对比 RSFT（`60.8%`）：**+5.2 pp**（74 题错→对、48 题对→错，精确双侧 McNemar `p = 0.02322`）；
+    - 对比官方 SFT（`48.6%`）：**+17.4 pp**（131 题错→对、44 题对→错，`p < 1e-10`）。
+  - **固定难度分层收益来源**：Easy `96.72% → 95.08%`（守住基本盘），Medium `78.34% → 82.17%`（**+3.83 pp**），Hard `30.77% → 38.46%`（**+7.69 pp** vs Initial，**+8.14 pp** vs RSFT）。
+- 已运行 `scripts/make_report.py` 更新四方法对比总表 `outputs/reports/experiments.csv`，写入阶段笔记 [yb7jnxxk.yaml](reports/notes/yb7jnxxk.yaml) 与 [kwkfd54g.yaml](reports/notes/kwkfd54g.yaml) 并同步 Forge，更新 [PROJECT_PLAN.md](PROJECT_PLAN.md) 与 [reports/notes/learning_notes.md](reports/notes/learning_notes.md)（新增 4 道 DPO 面试高频题）。全套离线测试 **416 passed、3 skipped**，Ruff 检查与格式通过。未解决阻塞项：无。
+
 ## 当前任务的操作与验收
 
-**下一步（第 3 站）：E1 DPO（离线偏好优化）与 E2 RSFT-Matched（负样本价值严格剥离）。**
+**下一步（第 4 站）：E1 GRPO / RLOO（无 Critic 在线 RL）**（可选先用已备好的 `configs/rsft_matched_gsm8k_seed42.yaml` 补跑 E2 `RSFT-Matched` 严格剥离负样本贡献）。
 
-1. **无需重新采样**——直接复用已完成的共享采样池 `gsm8k-rollout-pool-b67vq74k` 中 **3,697 道正负混合组（`mixed`）题目**，每题按固定种子配对 1 条正确回答 `chosen` 与 1 条错误回答 `rejected`。
-2. 实现 DPO 核心模块（序列有效回答对数概率求和、冻结 `Initial` 作为 $\pi_{\text{ref}}$ 或预计算参考模型 `ref_logps` 以节省单卡显存、Bradley-Terry 偏好损失、隐式奖励边距 `margin` 与偏好分类准确率监控），并与固定参考公式做小规模数值对齐测试。
-3. 运行 DPO 正式训练与完整 500 题同协议贪心评测同步 Forge（检验引入负样本排斥 + $\pi_{\text{ref}}$ 锚定 + 温和学习率 `5e-7` 能否突破 `61.8%`），同时可跑同题池 `RSFT-Matched` 精确剥离负样本贡献。
+1. **核心模块实现（带读模式）**：
+   - 组内优势计算模块（支持统一 YAML 开关：`advantage_mode`=`group_mean`（GRPO）/ `leave_one_out`（RLOO）、`use_std_norm`、`length_norm`=`per_sequence`/`constant`（Dr.GRPO）、`update_signs`、`filter_zero_variance`），显式处理全对/全错零方差组防除零。
+   - 在线 Rollout → 规则验证器打分 → 逐 token `old_logprobs` & `ref_logprobs` → PPO-Clip 代理损失 + Schulman k3 逐 token KL 惩罚训练主循环，并与小规模参考公式做数值对齐测试。
+2. **先做 16 题小集过拟合预检**（验收训练奖励趋近 1、梯度有限、无显存溢出），再启动正式在线 GRPO 训练与完整 500 题同协议验证评测（看在线 RL 能否在 `DPO 66.0%` 基础上继续向 `Pass@8 = 81.4%` 突破！）。
 
-**验收：** DPO 损失与隐式奖励单元测试（含参考数值对齐）全部通过，正式训练与 500 题验证集评测同步 Forge，实测现象、代码拆解与面试问答写入 `PROGRESS.md` 和 `learning_notes.md`。
+**验收：** GRPO/RLOO 优势、token mask、clip、k3 KL 及各消融开关单元测试与参考数值对齐全部通过；16 题过拟合检查通过；正式训练与 500 题验证集评测同步 Forge 并更新 `PROGRESS.md` 与 `learning_notes.md`。
