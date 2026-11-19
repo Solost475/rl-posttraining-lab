@@ -736,6 +736,135 @@ def plot_dpo_training_dynamics(
     return output_path
 
 
+def plot_grpo_training_dynamics(
+    metrics_jsonl: Path,
+    output_path: Path,
+    *,
+    smooth_window: int = 15,
+) -> Path:
+    """图 6：GRPO 在线 RL 训练动态（左：在线采样奖励与格式/截断率；右：Schulman k3 KL 与策略熵）。"""
+    _apply_clean_style()
+    steps: list[int] = []
+    rewards: list[float] = []
+    kls: list[float] = []
+    entropies: list[float] = []
+    lengths: list[float] = []
+
+    with metrics_jsonl.open(encoding="utf-8") as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if "train/rollout_step" not in row or "train/reward_mean" not in row:
+                continue
+            steps.append(int(row["train/rollout_step"]))
+            rewards.append(100.0 * float(row["train/reward_mean"]))
+            kls.append(float(row.get("train/kl_mean", 0.0)))
+            entropies.append(float(row.get("train/policy_entropy", 0.0)))
+            lengths.append(float(row.get("train/mean_response_tokens", 0.0)))
+
+    if not steps:
+        raise ValueError(f"No GRPO training step records found in {metrics_jsonl}")
+
+    fig, (ax_left, ax_right) = plt.subplots(1, 2, figsize=(12.2, 4.7), dpi=200)
+
+    # 左图：在线采样奖励（%）与平均回答长度（tokens）
+    rew_ma = _moving_average(rewards, smooth_window)
+    len_ma = _moving_average(lengths, smooth_window)
+    ax_left.plot(steps, rewards, color="#8172B3", alpha=0.20, linewidth=0.9)
+    l1 = ax_left.plot(
+        steps,
+        rew_ma,
+        color="#8172B3",
+        linewidth=2.3,
+        label=f"Online Reward % (MA-{smooth_window})",
+    )
+    ax_left.set_xlabel("Rollout Step (4 prompts × 8 rollouts / step)", fontsize=10.2)
+    ax_left.set_ylabel("Online Sample Reward (%)", fontsize=10.5, color="#8172B3")
+    ax_left.tick_params(axis="y", labelcolor="#8172B3")
+    ax_left.set_ylim(25, 85)
+    ax_left.set_title(
+        "Online Sample Accuracy & Response Length", fontsize=11.5, fontweight="bold"
+    )
+
+    ax_len = ax_left.twinx()
+    ax_len.spines["top"].set_visible(False)
+    ax_len.grid(False)
+    l2 = ax_len.plot(
+        steps,
+        len_ma,
+        color="#DD8452",
+        linewidth=2.0,
+        linestyle="--",
+        label=f"Mean Response Tokens (MA-{smooth_window})",
+    )
+    ax_len.set_ylabel("Mean Response Length (tokens)", fontsize=10.5, color="#DD8452")
+    ax_len.tick_params(axis="y", labelcolor="#DD8452")
+    ax_len.set_ylim(200, 380)
+    lines_l = l1 + l2
+    ax_left.legend(
+        lines_l,
+        [ln.get_label() for ln in lines_l],
+        loc="lower right",
+        frameon=True,
+        framealpha=0.92,
+        fontsize=8.6,
+    )
+
+    # 右图：Schulman k3 KL 散度与策略熵（nats）
+    kl_ma = _moving_average(kls, smooth_window)
+    ent_ma = _moving_average(entropies, smooth_window)
+    r1 = ax_right.plot(
+        steps,
+        kl_ma,
+        color="#C44E52",
+        linewidth=2.2,
+        label=f"Schulman k3 KL (MA-{smooth_window})",
+    )
+    ax_right.set_xlabel("Rollout Step", fontsize=10.2)
+    ax_right.set_ylabel("Per-Token KL (nats)", fontsize=10.5, color="#C44E52")
+    ax_right.tick_params(axis="y", labelcolor="#C44E52")
+    ax_right.set_title(
+        "KL Divergence & Policy Entropy", fontsize=11.5, fontweight="bold"
+    )
+
+    ax_ent = ax_right.twinx()
+    ax_ent.spines["top"].set_visible(False)
+    ax_ent.grid(False)
+    r2 = ax_ent.plot(
+        steps,
+        ent_ma,
+        color="#4C72B0",
+        linewidth=2.1,
+        linestyle="--",
+        label=f"Policy Entropy (MA-{smooth_window})",
+    )
+    ax_ent.set_ylabel("Response Token Entropy (nats)", fontsize=10.5, color="#4C72B0")
+    ax_ent.tick_params(axis="y", labelcolor="#4C72B0")
+    ax_ent.set_ylim(0.10, 0.42)
+    lines_r = r1 + r2
+    ax_right.legend(
+        lines_r,
+        [ln.get_label() for ln in lines_r],
+        loc="center right",
+        frameon=True,
+        framealpha=0.92,
+        fontsize=8.6,
+    )
+
+    fig.suptitle(
+        "E1 GRPO Online RL Dynamics (150 Rollout Steps = 4,800 Generations, 300 Opt Steps)",
+        fontsize=12.2,
+        fontweight="bold",
+        y=0.98,
+    )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.subplots_adjust(top=0.84, wspace=0.34)
+    fig.savefig(output_path, dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return output_path
+
+
 def generate_report_plots(
     entries: Sequence[tuple[dict[str, Any], EvaluationRecord]],
     plots_dir: Path,
@@ -743,6 +872,7 @@ def generate_report_plots(
     sampling_entry: dict[str, Any] | None = None,
     difficulty_map: dict[str, str] | None = None,
     dpo_metrics_jsonl: Path | None = None,
+    grpo_metrics_jsonl: Path | None = None,
 ) -> dict[str, Path]:
     """一键生成当前已登记实验的全部 PNG 图表并返回文件路径字典。"""
     generated: dict[str, Path] = {}
@@ -788,6 +918,12 @@ def generate_report_plots(
         generated["dpo_training_dynamics"] = plot_dpo_training_dynamics(
             dpo_metrics_jsonl,
             plots_dir / "dpo_training_dynamics.png",
+        )
+
+    if grpo_metrics_jsonl is not None and grpo_metrics_jsonl.exists():
+        generated["grpo_training_dynamics"] = plot_grpo_training_dynamics(
+            grpo_metrics_jsonl,
+            plots_dir / "grpo_training_dynamics.png",
         )
 
     return generated

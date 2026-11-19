@@ -408,3 +408,4 @@ def test_run_grpo_cpu_end_to_end_with_monitoring_and_checkpoints(
     )
     assert verified["algorithm"] == "GRPO"
     assert verified["optimizer_step"] == 2
+    assert verified["provenance"]["prompt_template"] == eval_cfg.prompt_template

@@ -431,6 +431,7 @@ def run_grpo(
         "data_source": data_manifest["source"],
         "train_sha256": data_manifest["splits"]["train"]["sha256"],
         "validation_sha256": data_manifest["splits"]["validation"]["sha256"],
+        "prompt_template": evaluation.prompt_template,
         "train_pool_examples": len(train_pool),
         "planned_rollout_steps": planned_rollout_steps,
         "planned_optimizer_steps": planned_optimizer_steps,
@@ -1111,7 +1112,6 @@ def run_grpo(
                 peak_memory_reserved_bytes=torch.cuda.max_memory_reserved(model.device),
             )
         _write_json(run_dir / "training.json", summary)
-        artifacts["training.json"] = run_dir / "training.json"
         if tracker is not None:
             for relative in summary["checkpoints"]:
                 artifacts[relative] = run_dir / relative

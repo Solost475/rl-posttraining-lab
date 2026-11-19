@@ -128,6 +128,21 @@ def test_generate_report_plots_creates_all_five_pngs(tmp_path: Path) -> None:
         "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
     )
 
+    grpo_metrics = tmp_path / "grpo_metrics.jsonl"
+    grpo_rows = [
+        {
+            "train/rollout_step": step,
+            "train/reward_mean": 0.4 + 0.02 * step,
+            "train/kl_mean": 0.005 * step,
+            "train/policy_entropy": 0.30 - 0.005 * step,
+            "train/mean_response_tokens": 300.0 - 2.0 * step,
+        }
+        for step in range(1, 10)
+    ]
+    grpo_metrics.write_text(
+        "\n".join(json.dumps(r) for r in grpo_rows) + "\n", encoding="utf-8"
+    )
+
     plots_dir = tmp_path / "plots"
     generated = generate_report_plots(
         entries,
@@ -135,6 +150,7 @@ def test_generate_report_plots_creates_all_five_pngs(tmp_path: Path) -> None:
         sampling_entry=sampling_entry,
         difficulty_map=diff_map,
         dpo_metrics_jsonl=dpo_metrics,
+        grpo_metrics_jsonl=grpo_metrics,
     )
     assert set(generated) == {
         "overall_accuracy",
@@ -142,6 +158,7 @@ def test_generate_report_plots_creates_all_five_pngs(tmp_path: Path) -> None:
         "difficulty_stratification",
         "initial_pass_at_k",
         "dpo_training_dynamics",
+        "grpo_training_dynamics",
     }
     for path in generated.values():
         assert path.exists()

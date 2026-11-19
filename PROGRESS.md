@@ -31,7 +31,7 @@
 
 ## 当前任务与阶段
 
-当前任务：**E2 `RSFT-Matched` 严格同题池对照已全部完成、同步 Forge 并更新 5 方法 PNG 图表与 P0 笔记：验证集贪心 `59.6%`（298/500），在完全相同的 3,697 题与逐字一致 `chosen` 下，DPO（`66.0%`）净胜 **`+6.40 pp`**（78↑/46↓，McNemar `p = 0.00516 < 0.01`，Hard 题净胜 `+10.41 pp`），彻底排除了“题池筛选效应”。当前正式进入第 4 站：E1 GRPO / RLOO 在线 RL（核心模块与 430 项离线 CPU 测试已验收，即将执行 GPU 集成检查 → 16 题过拟合预检 → 正式训练）。最终 test 封存。**
+当前任务：**第 4 站 E1 GRPO 在线 RL 已完成核心实现、430 项离线测试、GPU 集成测试与 16 题小集过拟合预检，现已正式启动 150 步（4,800 条在线生成 × 2 次策略更新 = 300 优化器步）在线训练 + 自动 500 题同协议验证评测（Forge Run `1ywve116` 后台运行中）。最终 test 封存。**
 
 | 部分 | 状态 | 验收依据或待完成事项 |
 | --- | --- | --- |
@@ -667,6 +667,16 @@ GPU 检查实际使用：
   - **DPO（66.0%）vs RSFT-Matched（59.6%）**：同题池、同 `chosen`、同 463 步下 DPO 净胜 **`+6.40 pp`**（78 题错→对、46 题对→错，精确双侧 McNemar **`p = 0.00516 < 0.01`**）；
   - 分层表现：Easy **`97.54%`**（五方法最高）、Medium `74.52%`（DPO `82.17%`，+7.65 pp）、Hard `28.05%`（DPO `38.46%`，**+10.41 pp**）。彻底排除“DPO 涨点来自剔除简单题”的混淆解释。
 - 已写入阶段笔记 [5wuvvflr.yaml](reports/notes/5wuvvflr.yaml) 与 [tjslep9g.yaml](reports/notes/tjslep9g.yaml) 并同步 Forge；重跑 `scripts/make_report.py` 生成 5 方法 `experiments.csv` 与 5 张高清 PNG（视觉复核通过）；按 P0 优先级同步更新 [learning_notes.md](reports/notes/learning_notes.md)（升级五方法总表/流程图/成本账本、新增 E2 章节与面试题 25）及 [PROJECT_PLAN.md](PROJECT_PLAN.md)。未解决阻塞项：无。
+
+### 2026-11-19：第 4 站 E1 GRPO / RLOO 实现、GPU 精度校准、16 题预检通过与正式训练启动
+
+- 新建在线 RL 核心与训练模块（已推送 `24610ee` 与 `63e4e30`）：
+  - [src/algos/grpo.py](src/algos/grpo.py)：纯 PyTorch 实现组内相对优势 `compute_group_advantages`（统一支持 `group_mean` / `leave_one_out` [RLOO]、`use_std_norm`、`positive_only` / `negative_only` 与零方差组显式置零）、温度对齐逐 token 对数概率与精确 Shannon 熵 `compute_per_token_logprobs`、Schulman k3 逐 token KL `compute_kl_k3` 及支持 `per_sequence / constant [Dr.GRPO] / token_mean [DAPO]` 三种长度归一化的 PPO-Clip 损失 `compute_grpo_loss`。
+  - [src/algos/grpo_training.py](src/algos/grpo_training.py)、[configs/grpo_gsm8k_seed42.yaml](configs/grpo_gsm8k_seed42.yaml)、[configs/rloo_gsm8k_seed42.yaml](configs/rloo_gsm8k_seed42.yaml) 与 [scripts/train_grpo.py](scripts/train_grpo.py)：实现单卡 16GB 优化闭环（Rollout 期临时关闭 gradient checkpointing 并启用 KV Cache + bf16；`micro_batch_size=1` 消除 padding 舍入漂移；冻结 `FP32 权重 + bf16 autocast` 参考模型 CPU 卸载，反传期零额外显存占用）。
+  - [tests/test_grpo.py](tests/test_grpo.py) & [tests/integration/test_gpu_grpo.py](tests/integration/test_gpu_grpo.py)：全套离线测试 **430 passed、4 skipped、0 warnings**，Ruff 检查与 76 文件格式全部通过。
+- **GPU 集成测试与精度修复**：首次真实 GPU 测试（`grpo-train-laxzeaut`）发现纯 `bf16` 参考模型与 `FP32+autocast` 策略模型在首步存在 `0.109` 单 token logp 偏差与 `0.00096` 假 KL；改为同口径 `FP32 权重 + bf16 autocast` CPU 卸载后复测（`grpo-train-hxr3qrsy`，`1 passed in 20.68s`），首步精确对齐 **`kl=0.000000`、`ratio=[1.000000, 1.000000]`**，峰值 allocated `9.76 GiB` / reserved `10.37 GiB`，保存的 `GRPO` checkpoint 通过血统与哈希校验。
+- **16 题小集过拟合预检通过**（`outputs/integration/grpo_overfit/grpo-train-tfigto4s`，16 步 = 4 轮复刷，共 512 条生成 / 161,536 token，耗时 555.8s，0 非有限事件）：4 轮奖励单调稳步上升 **`0.4297 → 0.4375 → 0.4453 → 0.4531`**，KL `0.00050 → 0.00269`，`clip_fraction 0.0002–0.0004`，`grad_norm 1.51–2.08`，熵稳定在 `0.291–0.308`。针对预检观测到的 reserved 碎片（`15.03 GiB` vs allocated `10.39 GiB`），新增显式 `del logits`、`empty_cache()` 阶段清理与 `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`。
+- 首次正式启动 `k5n2rr6t`（本地 `outputs/grpo/grpo-train-mrl2a0d9`）在 `monitoring_start` 阶段（0 rollout）因调用 `ForgeRun.log`（应为 `log_metrics`）及缺少 `completed_compute_seconds` 键退出（失败报告已保留）。修复并同步扩充 `ForgeRun.finish_training` 在线 rollout 成本字段（430 passed，提交 `8820ae6`）后，已重新启动正式 **E1 GRPO 在线训练 + 自动 500 题同协议验证评测**：[E1-GRPO-train-gsm8k-online-s150x4x8-ts42](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/1ywve116)（ID `1ywve116`，本地 `outputs/grpo/grpo-train-bwjx0nb3`，150 rollout steps × 4 题 × 8 条 = 4,800 在线生成 × 2 迭代 = 300 优化器步，`lr=2e-6, kl_beta=0.02, clip_eps=0.2`），当前后台运行中。
 
 ## 当前任务的操作与验收
 

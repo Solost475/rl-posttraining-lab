@@ -57,28 +57,37 @@ def _find_dpo_metrics_jsonl(
     entries: list[tuple[dict[str, Any], Any]],
 ) -> Path | None:
     """按已登记 DPO 评测的 source_training_run_id 精确定位对应训练 metrics.jsonl。"""
-    dpo_run_ids = [
+    return _find_training_metrics_jsonl(entries, algorithm="DPO", subdir="dpo")
+
+
+def _find_training_metrics_jsonl(
+    entries: list[tuple[dict[str, Any], Any]],
+    *,
+    algorithm: str,
+    subdir: str,
+) -> Path | None:
+    """按已登记评测的 source_training_run_id（或最新已完成训练）定位 metrics.jsonl。"""
+    run_ids = [
         record.summary.get("source_training_run_id")
         for entry, record in entries
-        if entry.get("algorithm") == "DPO"
+        if entry.get("algorithm") == algorithm
         and not record.summary.get("provisional", False)
         and record.summary.get("source_training_run_id")
     ]
-    if not dpo_run_ids:
+    algo_root = PROJECT_ROOT / "outputs" / subdir
+    if not algo_root.exists():
         return None
-    target_id = str(dpo_run_ids[-1])
-    dpo_root = PROJECT_ROOT / "outputs" / "dpo"
-    if not dpo_root.exists():
-        return None
-    for training_json in sorted(dpo_root.glob("*/training.json")):
-        payload = json.loads(training_json.read_text(encoding="utf-8"))
-        if (
-            payload.get("forge_run_id") == target_id
-            and payload.get("status") == "completed"
-        ):
-            metrics = training_json.parent / "metrics.jsonl"
-            if metrics.exists():
-                return metrics
+    if run_ids:
+        target_id = str(run_ids[-1])
+        for training_json in sorted(algo_root.glob("*/training.json")):
+            payload = json.loads(training_json.read_text(encoding="utf-8"))
+            if (
+                payload.get("forge_run_id") == target_id
+                and payload.get("status") == "completed"
+            ):
+                metrics = training_json.parent / "metrics.jsonl"
+                if metrics.exists():
+                    return metrics
     return None
 
 
@@ -234,12 +243,16 @@ def main() -> None:
     generated_plots: dict[str, Path] = {}
     if not args.no_plots:
         dpo_metrics = _find_dpo_metrics_jsonl(entries)
+        grpo_metrics = _find_training_metrics_jsonl(
+            entries, algorithm="GRPO", subdir="grpo"
+        )
         generated_plots = generate_report_plots(
             entries,
             args.plots_dir,
             sampling_entry=sampling_entry,
             difficulty_map=difficulty_map,
             dpo_metrics_jsonl=dpo_metrics,
+            grpo_metrics_jsonl=grpo_metrics,
         )
 
     print(f"Recorded experiments: {len(overview)}")
