@@ -623,7 +623,7 @@ GPU 检查实际使用：
 - 按用户明确要求，在 [AGENTS.md](AGENTS.md) 中新增完整的 `Git & GitHub Workflow` 规范并在 `Project Structure & Module Organization` 中补齐 `reports/` 说明：明确默认主分支 `main`、Git 身份与 GitHub `origin` 绑定及可见性确认、严禁提交密钥与大体积产物、按里程碑使用 Conventional Commits 提交与推送、提交前质量检查（Ruff / CPU pytest / `git diff --check` / `git status` 核对）及禁止未经批准强推重写已发布历史。
 - 修正 [.gitignore](.gitignore)：将根级运行产物目录锚定为 `/models/`、`/checkpoints/`、`/logs/`、`/runs/`、`/outputs/`、`/plots/`、`/data/raw/`、`/data/processed/`，避免 `runs/` 误忽略需版本化的 `reports/runs/*.yaml`；补充 `.env` / `.env.*` 与 `*.safetensors` / `*.pt` / `*.pth` / `*.bin` / `*.ckpt` 兜底忽略规则。
 - 验证结果：`git check-ignore -v` 确认 `reports/runs/642xtd8x.yaml` 不再被忽略，同时 `data/initial_model.json`、`data/processed/` 与 `outputs/` 仍正常忽略；`git status --untracked-files=all` 确认所有待跟踪文件均符合规范，无大体积权重、数据集或凭证混入。
-- 未解决事项与下一步：已完成本机 GitHub CLI（`gh 2.105.0`）登录（账号 `Solost475`）、Git 身份（`Solost475` / `88924683+Solost475@users.noreply.github.com`）与 `gh auth setup-git` 凭据配置；提交前检查通过（`ruff check`、`ruff format --check`、`pytest` 416 passed / 3 skipped、文件体积与密钥扫描无异常），即将创建 **Private** 仓库 `https://github.com/Solost475/rl-posttraining-lab` 并推送首次初始化提交到 `origin/main`。
+- 已完成远端创建与首次推送：通过本机 GitHub CLI（`gh 2.105.0`）登录账号 `Solost475`，配置 Git 身份（`Solost475` / `88924683+Solost475@users.noreply.github.com`）与 `gh auth setup-git` 凭据；提交前检查全部通过（`ruff check`、`ruff format --check`、`pytest` 416 passed / 3 skipped、文件体积与密钥扫描无异常），已完成首次提交 `4712035`（103 个文件），创建 **Private** 仓库 `https://github.com/Solost475/rl-posttraining-lab` 并推送到 `origin/main`（`gh repo view` 核验 `isPrivate=true`）。后续每个验收里程碑按规范提交并推送。
 
 ## 当前任务的操作与验收
 
