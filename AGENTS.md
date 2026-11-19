@@ -57,6 +57,8 @@ Run names should expose stage, algorithm, job type, dataset/scope, and the relev
 
 Import completed historical measurements instead of rerunning models solely for logging, and label imports explicitly; reconstructed evaluation progress is not a training curve. Future training entry points should reuse the Forge tracker and log actual optimizer steps, losses, tokens, time, and checkpoints rather than inventing unavailable metrics.
 
-## Progress Tracking
+## Progress Tracking & High-Priority Learning Notes
 
 Read `PROJECT_PLAN.md` and `PROGRESS.md` before work and after compaction. After each part, update progress **before** guiding the next step. Record changes, files, checks, status, blockers, next action, and acceptance criteria. Preserve milestones; distinguish planned, executed, and verified work. Guide one part at a time.
+
+Treat `reports/notes/learning_notes.md` as a **top-priority (P0) milestone deliverable** alongside `PROGRESS.md`: after every verified experiment or algorithm milestone, immediately update the top-level multi-method comparison scoreboard, visual Mermaid charts (overall accuracy, difficulty stratification, training dynamics), full cost & VRAM ledger, code-reading/engineering pitfalls, STAR narrative, and interview Q&A before reporting completion or pushing to GitHub.

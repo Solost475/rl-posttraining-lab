@@ -27,6 +27,7 @@
 - 用户明确协作与路线调整（2026-11-18）：围绕找后训练实习熟悉全链路流程与细节，核心算法采用“带读模式”——由助手先写出高可读性、带中文注释的实现并跑通测试，再带用户逐行拆解公式映射与工程细节；后续主线按 `采样 Pass@k → RSFT → DPO → GRPO → PPO` 推进（离线采样池复用给 RSFT 与 DPO，并将 PPO 纳入与 GRPO 的主线对比）。真实测量、统一评测协议与测试集封存要求不变。
 - 用户补充（2026-10-21，已写入长期记忆）：助手创建且仅用一次的临时测试或诊断脚本，在验证结束后删除；可复用的正式脚本与回归测试保留，不擅自删除用户文件。
 - 用户补充（2026-11-19，已写入 `AGENTS.md`）：项目全程使用 Git 进行版本管理并同步上传至 GitHub 远程仓库（`origin`）；每个可验收里程碑执行检查后做聚焦提交并推送，严禁提交密钥、数据集、模型权重及本地大体积输出目录。
+- 用户补充（2026-11-19，**P0 高优先级规则**，已写入 `AGENTS.md`）：把 [reports/notes/learning_notes.md](reports/notes/learning_notes.md) 记笔记提升为每个里程碑的**最高优先级必交付项**——每次实验/算法验收后，必须第一时间更新文首全局多方法对比看板、可视化图表（总准确率、难度分层、训练动态等）、完整成本与显存账本、代码工程坑点、STAR 叙述及面试追问，与 `PROGRESS.md` 同步提交推送，不再遗漏图表或把核心对比表埋在深处。
 
 ## 当前任务与阶段
 
@@ -640,6 +641,15 @@ GPU 检查实际使用：
     - 对比官方 SFT（`48.6%`）：**+17.4 pp**（131 题错→对、44 题对→错，`p < 1e-10`）。
   - **固定难度分层收益来源**：Easy `96.72% → 95.08%`（守住基本盘），Medium `78.34% → 82.17%`（**+3.83 pp**），Hard `30.77% → 38.46%`（**+7.69 pp** vs Initial，**+8.14 pp** vs RSFT）。
 - 已运行 `scripts/make_report.py` 更新四方法对比总表 `outputs/reports/experiments.csv`，写入阶段笔记 [yb7jnxxk.yaml](reports/notes/yb7jnxxk.yaml) 与 [kwkfd54g.yaml](reports/notes/kwkfd54g.yaml) 并同步 Forge，更新 [PROJECT_PLAN.md](PROJECT_PLAN.md) 与 [reports/notes/learning_notes.md](reports/notes/learning_notes.md)（新增 4 道 DPO 面试高频题）。全套离线测试 **416 passed、3 skipped**，Ruff 检查与格式通过。未解决阻塞项：无。
+
+### 2026-11-19：提升记笔记为 P0 优先级并补齐四方法可视化图表与总览看板
+
+- 响应用户反馈（四方法同协议图表未加入笔记，要求调高记笔记优先级），将 [reports/notes/learning_notes.md](reports/notes/learning_notes.md) 的持续维护升级为 **P0 高优先级里程碑必交付项**，并同步固化进 [AGENTS.md](AGENTS.md) 与本文件。
+- 升级 [reports/notes/learning_notes.md](reports/notes/learning_notes.md)：
+  - 文首新增**全链路实验总览与可视化对比**板块，补齐 **5 张 Mermaid 可视化图表**（图 1：四方法同协议贪心准确率 vs Initial `Pass@8` 潜能上限柱折图；图 2：按 Initial 固定难度分层 Easy/Medium/Hard 的四方法折线对比图；图 3：后训练主线方法演进分叉流程图；图 4：E0.5 Initial 无偏 `Pass@k` 潜能曲线；图 5：E1 DPO 463 步 `rewards_margin` 与 `chosen/rejected` 同步下移 Squeeze 曲线）。
+  - 文首置顶**主线方法同协议核心对比总表（表 1，含终态验证采样熵与后续方法占位）**与**完整计算成本、丢弃样本与单卡显存账本（表 2）**。
+  - 在 E1 DPO 章节补齐“代码带读与单卡工程必须记住的 3 个硬细节”，清理 SFT 章节多余空行并修正面试题重复编号（整理为 `1–23` 题）。
+- 本次仅修改文档与笔记，未修改业务代码、模型权重或实验记录；`git diff --check` 检查通过后提交并推送至私有 `origin/main`。未解决阻塞项：无。
 
 ## 当前任务的操作与验收
 
