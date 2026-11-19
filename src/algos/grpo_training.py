@@ -291,6 +291,8 @@ def _rollout_with_kv_cache(
     model.config.use_cache = True
     model.eval()
     try:
+        if device.type == "cuda":
+            torch.cuda.empty_cache()
         with _autocast_context(device):
             return generate_grouped(
                 tokenizer,
@@ -784,6 +786,7 @@ def run_grpo(
                         _synchronize(device)
                         ref_t0 = perf_counter()
                         if config.ref_model_offload_to_cpu and device.type == "cuda":
+                            torch.cuda.empty_cache()
                             ref_model.to(device)
                         try:
                             ref_logps_list, ref_in_toks = (
@@ -854,6 +857,7 @@ def run_grpo(
                                     compute_entropy=True,
                                 )
                             )
+                            del logits
                             seq_toks = int(valid_mask.sum().item())
                             summary["supervised_tokens_forward"] += seq_toks
 

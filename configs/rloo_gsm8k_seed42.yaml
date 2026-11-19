@@ -7,7 +7,7 @@ training_seed: 42
 
 prompts_per_step: 4
 group_size: 8
-rollout_steps: 200
+rollout_steps: 150
 max_new_tokens: 512
 temperature: 1.0
 top_p: 1.0
@@ -19,10 +19,10 @@ length_norm: per_sequence
 update_signs: both
 filter_zero_variance: false
 clip_eps: 0.2
-kl_beta: 0.04
+kl_beta: 0.02
 num_iterations: 2
 
-learning_rate: 0.000001
+learning_rate: 0.000002
 max_sequence_length: 1024
 weight_decay: 0.01
 max_grad_norm: 1.0
@@ -30,7 +30,7 @@ warmup_ratio: 0.05
 gradient_checkpointing: true
 optimizer_foreach: false
 ref_model_offload_to_cpu: true
-checkpoint_every_steps: 100
+checkpoint_every_steps: 50
 upload_checkpoint_weights: false
 
 monitoring:
