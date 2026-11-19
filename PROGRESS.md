@@ -651,6 +651,12 @@ GPU 检查实际使用：
   - 在 E1 DPO 章节补齐“代码带读与单卡工程必须记住的 3 个硬细节”，清理 SFT 章节多余空行并修正面试题重复编号（整理为 `1–23` 题）。
 - 本次仅修改文档与笔记，未修改业务代码、模型权重或实验记录；`git diff --check` 检查通过后提交并推送至私有 `origin/main`。未解决阻塞项：无。
 
+### 2026-11-19：扩展 `scripts/make_report.py` 自动导出 5 张高清 PNG 图表
+
+- 按用户路线安排（先 1 → 再 3 → 再 2），新增并锁定 `matplotlib==3.11.2`（`uv add matplotlib`，96 个依赖兼容检查通过），新建 [src/monitor/plots.py](src/monitor/plots.py) 与单元测试 [tests/test_plots.py](tests/test_plots.py)，并扩展 [scripts/make_report.py](scripts/make_report.py)。
+- `uv run python scripts/make_report.py` 现可自动校验已登记评测与 E0.5 `difficulty_groups.json` 的 SHA-256，在 `experiments.csv` 中新增 `easy_pct/medium_pct/hard_pct` 三列，并自动输出 5 张 200-DPI 无头渲染高清 PNG 到 `outputs/plots/`（排除在 Git 外）：`overall_accuracy_vs_passk.png`、`difficulty_stratified_accuracy.png`、`outcomes_and_length.png`、`initial_pass_at_k.png`、`dpo_training_dynamics.png`。
+- 验证结果：Ruff 检查与 71 文件格式通过，离线测试 **419 passed、3 skipped、0 warnings**，实际生成的 PNG 经人工视觉复核确认布局清晰无遮挡。已同步更新 [learning_notes.md](reports/notes/learning_notes.md) 说明并推送至 `origin/main`。下一步按序推进 E2 `RSFT-Matched`。
+
 ## 当前任务的操作与验收
 
 **下一步（第 4 站）：E1 GRPO / RLOO（无 Critic 在线 RL）**（可选先用已备好的 `configs/rsft_matched_gsm8k_seed42.yaml` 补跑 E2 `RSFT-Matched` 严格剥离负样本贡献）。
