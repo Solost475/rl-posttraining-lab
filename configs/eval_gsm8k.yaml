@@ -1,0 +1,14 @@
+# 所有路径相对本配置文件解析；正式入口只允许固定 validation。
+data_manifest: ../data/manifests/gsm8k-740312add88f-seed42.json
+model_manifest: ../data/initial_model.json
+verifier_config: verifier.yaml
+review_cases: ../tests/fixtures/verifier_cases.json
+tracking_config: forge.yaml
+report_root: ../reports
+stage: E0.4
+algorithm: Initial
+seed: 42
+max_new_tokens: 512
+prompt_template: |-
+  {question}
+  Reason step by step and put your final numerical answer in \boxed{}.

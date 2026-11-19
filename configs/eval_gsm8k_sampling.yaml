@@ -1,0 +1,13 @@
+# 复用 Initial/SFT 贪心评测的冻结验证集、模型清单、提示词与验证器配置，仅增加多样本温度采样参数。
+evaluation_config: eval_gsm8k.yaml
+tracking_config: forge.yaml
+report_root: ../reports
+stage: E0.5
+algorithm: Initial
+seed: 42
+num_samples: 8
+batch_size: 8  # 每批 8 题 × 8 条采样 = 64 条并发序列，兼顾 16GB 显存余量与吞吐。
+temperature: 1.0
+top_p: 1.0
+top_k: 0  # 关闭 top-k 截断，保持纯温度采样分布 softmax(logits / T)。
+k_values: [1, 2, 4, 8]

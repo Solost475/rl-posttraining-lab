@@ -1,0 +1,32 @@
+# E2 RSFT-Matched：只取与 DPO 完全相同的 3,697 道混合组题目及逐字一致的 chosen 回答，
+# 严格剥离“题目覆盖范围差异”与“引入错误回答负样本”各自的贡献。
+evaluation_config: eval_gsm8k.yaml
+tracking_config: forge.yaml
+algorithm: RSFT-Matched
+rollout_pool_summary: ../outputs/rollout_pool/gsm8k-rollout-pool-b67vq74k/pool_summary.json
+rsft_selection_strategy: random_correct
+rsft_matched_only: true
+stage: E2
+training_seed: 42
+learning_rate: 0.00001
+epochs: 1
+micro_batch_size: 1
+gradient_accumulation_steps: 8
+max_sequence_length: 1024
+weight_decay: 0.01
+optimizer_foreach: false
+max_grad_norm: 1.0
+warmup_ratio: 0.03
+gradient_checkpointing: true
+checkpoint_every_steps: 200
+upload_checkpoint_weights: false
+
+monitoring:
+  evaluate_on_start: true
+  validation_every_steps: 200
+  validation_limit: null
+  generation_every_steps: 200
+  generation_examples: 4
+  diagnostics_every_steps: 20
+  entropy_tokens_per_batch: 8
+  final_evaluation: true

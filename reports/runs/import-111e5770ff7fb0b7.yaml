@@ -1,0 +1,148 @@
+schema_version: 1
+id: import-111e5770ff7fb0b7
+name: E0.4-Initial-eval-gsm8k-val500-es42-import
+stage: E0.4
+algorithm: Initial
+job_type: eval
+training_seed: null
+evaluation_seed: 42
+source:
+  summary: outputs/evaluation/gsm8k-validation-ptfesh87/validation-20261025T023031.448066Z.json
+  samples: outputs/evaluation/gsm8k-validation-ptfesh87/samples.jsonl
+  summary_sha256: 111e5770ff7fb0b775787123a1651ec823eb85d1d055898eb4993a4593ad2880
+  samples_sha256: ae05734cb8b442ce23998a30f78e14d5b11169c01b3d0eeeccb1a9c04ba4a7ba
+model:
+  id: Qwen/Qwen2.5-0.5B-Instruct
+  revision: 7ae557604adf67be50417f59c2c2f167def9a775
+statistics:
+  examples: 500
+  correct: 309
+  greedy_accuracy: 0.618
+  accuracy_95pct_wilson:
+  - 0.5746652808852669
+  - 0.6595353747658067
+  interval_scope: descriptive_single_run_not_method_difference_or_cross_seed_variance
+  percentile_method: linear_position_p_times_n_minus_1
+  length:
+    count: 500
+    total: 145272
+    mean: 290.544
+    median: 276.0
+    p90: 408.5000000000001
+    p95: 465.59999999999945
+    min: 123
+    max: 512
+  generation_seconds: 2099.7027443445986
+  elapsed_seconds: 2101.778700257011
+  outcomes:
+  - outcome: correct
+    count: 309
+    fraction: 0.618
+    length:
+      count: 309
+      total: 82266
+      mean: 266.2330097087379
+      median: 258
+      p90: 358.59999999999997
+      p95: 393.7999999999999
+      min: 131
+      max: 510
+    generation_seconds: 1187.3498951985966
+    token_cost_fraction: 0.5662894432512804
+    time_cost_fraction: 0.5654847565431059
+  - outcome: incorrect
+    count: 167
+    fraction: 0.334
+    length:
+      count: 167
+      total: 52129
+      mean: 312.1497005988024
+      median: 301
+      p90: 422.0
+      p95: 453.19999999999993
+      min: 123
+      max: 501
+    generation_seconds: 753.0785718258994
+    token_cost_fraction: 0.35883721570571064
+    time_cost_fraction: 0.35865961210664865
+  - outcome: format_failure
+    count: 7
+    fraction: 0.014
+    length:
+      count: 7
+      total: 2362
+      mean: 337.42857142857144
+      median: 348
+      p90: 458.6
+      p95: 473.29999999999995
+      min: 157
+      max: 488
+    generation_seconds: 33.78830528102117
+    token_cost_fraction: 0.016259155239825983
+    time_cost_fraction: 0.016091947001558953
+  - outcome: parse_failure
+    count: 2
+    fraction: 0.004
+    length:
+      count: 2
+      total: 835
+      mean: 417.5
+      median: 417.5
+      p90: 473.9
+      p95: 480.95
+      min: 347
+      max: 488
+    generation_seconds: 12.597042434994364
+    token_cost_fraction: 0.0057478385373643925
+    time_cost_fraction: 0.005999440858437515
+  - outcome: truncated
+    count: 15
+    fraction: 0.03
+    length:
+      count: 15
+      total: 7680
+      mean: 512
+      median: 512
+      p90: 512.0
+      p95: 512.0
+      min: 512
+      max: 512
+    generation_seconds: 112.88892960408702
+    token_cost_fraction: 0.052866347265818604
+    time_cost_fraction: 0.05376424349024899
+  length_bins_64:
+  - lower: 1
+    upper: 64
+    correct: 0
+    not_correct: 0
+  - lower: 65
+    upper: 128
+    correct: 0
+    not_correct: 1
+  - lower: 129
+    upper: 192
+    correct: 32
+    not_correct: 5
+  - lower: 193
+    upper: 256
+    correct: 122
+    not_correct: 34
+  - lower: 257
+    upper: 320
+    correct: 99
+    not_correct: 66
+  - lower: 321
+    upper: 384
+    correct: 38
+    not_correct: 37
+  - lower: 385
+    upper: 448
+    correct: 11
+    not_correct: 21
+  - lower: 449
+    upper: 512
+    correct: 7
+    not_correct: 27
+  improvement_vs_previous_pp: null
+forge_url: https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/import-111e5770ff7fb0b7
+notes: ../notes/import-111e5770ff7fb0b7.yaml

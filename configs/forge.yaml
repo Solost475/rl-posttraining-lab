@@ -1,0 +1,5 @@
+# 密钥只通过本机 SDK 登录或 WANDB_API_KEY 注入，禁止写入仓库配置。
+enabled: true
+base_url: https://api.forge.coreweave.com
+entity: solost475-harbin-institute-of-technology
+project: rl-posttraining-lab

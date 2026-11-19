@@ -1,0 +1,18 @@
+stage: E1
+algorithm: Initial
+job_type: rollout
+run_id: e1g5zq9u
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 由共同 Initial 在 6,973 道冻结训练题上生成 G=4、T=0.8 的共享离线采样池，同时服务 RSFT、DPO 与 RSFT-Matched 并完整记录生成成本。
+observations:
+- 完成 6,973 题 × 4 条 = 27,892 条生成（batch_size=16，64 并发序列），总生成 8,521,186 token，生成调用墙钟 4,592.81 秒（持续吞吐约 1,855.3 token/s），峰值 allocated 约 1.80 GiB。
+- T=0.8 下总体单次正确率 50.71%（14,144/27,892），无偏 Pass@1/2/4 为 50.71% / 65.44% / 76.67%；格式失败 6.59%（1,839 条），解析失败 0.84%（235 条），截断 5.46%（1,522 条）。
+- 组分布：all_correct 1,649 题（23.65%），all_wrong 1,627 题（23.33%），mixed 3,697 题（53.02%）；RSFT 正样本覆盖 5,346 题（76.67%），DPO 偏好对覆盖 3,697 题（53.02%）。
+hypotheses_pending_verification:
+- T=0.8 相比验证集 E0.5 的 T=1.0 显著降低了格式失败率（6.59% vs 11.73%）并提高了单次正确率（50.71% vs 41.18%）。
+limitations:
+- 每题采样 G=4，仍有 23.33%（1,627 题）难题未采出正确解，离线 RSFT 与 DPO 均无法从这部分全错题获得正样本监督。
+next_actions:
+- 已供给 E1 RSFT；下一步继续供给 E1 DPO 与 E2 RSFT-Matched。
+owner_causal_conclusions: []

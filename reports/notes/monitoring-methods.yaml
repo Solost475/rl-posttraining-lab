@@ -1,0 +1,50 @@
+schema_version: 1
+status: sft_implemented_grpo_planned
+objective: 统一指标口径和真实成本，按算法启用指标；缺失或不适用的值不伪造为零。
+research_sources:
+  - title: TRL SFT logged metrics
+    url: https://huggingface.co/docs/trl/sft_trainer
+  - title: TRL GRPO logged metrics
+    url: https://huggingface.co/docs/trl/grpo_trainer
+  - title: Transformers Trainer
+    url: https://huggingface.co/docs/transformers/main_classes/trainer
+  - title: PyTorch CUDA notes
+    url: https://docs.pytorch.org/docs/2.14/notes/cuda.html
+shared_contract:
+  step: 真实 optimizer update，不是 microbatch；step0 表示训练前只读评估。
+  cost: 输入/监督/生成 token 分开；验证、诊断生成、计算窗口与端到端耗时分开。
+  precision: 训练和周期诊断使用 FP32 主权重加 bf16 autocast；独立最终评测匹配 Initial 的 bf16 权重协议。
+  missing: 缺失/不适用的指标不写零，只有实际执行过的计数可为零。
+  scope: 当前自写训练器，不因引用 TRL 文档就宣称使用了 TRL。
+sft:
+  per_optimizer_step:
+    - 回答目标 token 的交叉熵、perplexity、teacher-forced token accuracy
+    - 当前实际学习率、裁剪前全局梯度范数、裁剪标记与累计比例
+    - 样本/监督 token 数、输入/监督吞吐、序列长度与 padding 占比
+    - 非有限值计数、数据/计算/step work 时间和累计端到端时间
+  periodic_diagnostics:
+    - 熵：有效目标位置上确定性等距采样，nats，记录实际采样 token 数；非全量熵。
+    - 首个可训练参数的 128 个确定性位置相对更新量；非全模型更新范数。
+    - 当前/峰值 allocated 与 reserved，进程当前/峰值 RSS、CPU 秒数、磁盘余量。
+    - 整卡 GPU/系统利用率交由 SDK 和驱动，WSL 缺失字段不伪造。
+  periodic_validation:
+    membership: 固定完整500题；工程测试可显式缩小并记录配置，不从最终test取题。
+    loss: 按所有非屏蔽回答目标 token 归约，不按 batch 或题目简单平均。
+    token_accuracy: 参考前文条件下的 token 匹配率，不是整题正确率。
+    invariants: 不更新参数或梯度，不消耗训练的 Python/Torch/CUDA 随机流，恢复各模块训练模式。
+  generation_diagnostics:
+    membership: 固定4道验证题，训练前、每200优化步和训练后，所有成本与文本保留。
+    scope: provisional；训练中FP32主权重autocast诊断不能替代最终同协议整集生成评测。
+  final_evaluation:
+    membership: 固定完整500题，seed42、原prompt、512新token上限、greedy、原verifier。
+    metrics: [greedy_accuracy, incorrect_rate, format_failure_rate, parse_failure_rate, truncated_rate, response_lengths, generation_cost, validation_loss, token_accuracy, perplexity]
+    workflow: 正式CLI训练完成后自动加载最终checkpoint评测；工程缩小训练不自动启动昂贵的整集生成。
+  not_applicable: [MoE_aux_loss, PPO_ratio_clip_fraction, GRPO_group_reward_variance]
+grpo_future:
+  status: 仅设计清单，尚无训练器或相关实测指标。
+  rewards: [reward_mean, reward_std, reward_components, group_reward_std, zero_variance_fraction, all_correct_all_wrong_mixed_group_fraction]
+  policy: [completion_entropy, old_new_logprob_ratio, advantage_mean_std, conditional_reference_kl]
+  optimization: [loss_terms, conditional_policy_clip_fraction, gradient_norm, learning_rate, actual_optimizer_steps]
+  sampling: [generated_tokens_including_discarded, prompt_tokens, sampled_groups, completion_lengths, truncation, repeat_rate, generation_training_seconds, effective_groups]
+  conditionals: KL仅在有reference诊断或惩罚时记录；policy clip指标仅对使用该裁剪目标的实现启用；vLLM校正仅在实际启用时记录。
+  caution: 不能把SFT梯度裁剪比例当成GRPO策略ratio裁剪比例，不能把teacher-forced熵直接当成自由生成多样性。

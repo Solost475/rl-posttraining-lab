@@ -1,0 +1,11 @@
+# 来源是已登记的真实完整评测；路径相对本配置解析。
+project_root: ..
+report_root: ../reports
+reference_id: import-111e5770ff7fb0b7
+current_id: 7ijf6lry
+seed: 42
+sample_sizes:
+  regressed: 20
+  improved: 12
+  stable_correct: 4
+  stable_incorrect: 4

@@ -1,0 +1,150 @@
+schema_version: 1
+id: 642xtd8x
+name: E1-RSFT-eval-gsm8k-val500-ts42-es42
+stage: E1
+algorithm: RSFT
+job_type: eval
+evaluation_scope: validation
+provisional: false
+training_seed: 42
+evaluation_seed: 42
+source:
+  summary: outputs/rsft/evaluation/gsm8k-validation-6p3jtdrt/validation-20261118T113048.373385Z.json
+  samples: outputs/rsft/evaluation/gsm8k-validation-6p3jtdrt/samples.jsonl
+  summary_sha256: 7cd43c556462f479a572a4193322d46c2ae3ea2e6f1b73dc7cd0694a480f81b7
+  samples_sha256: e47479bf90aeb984b794f35e5b809efc5ab4aa0a2560f0241ef282a071797fcb
+model:
+  id: Qwen/Qwen2.5-0.5B-Instruct
+  revision: ea66571049d7189a9006b8953580229d5cfdae74ca2dbcb1f08a22a66d8bc92e
+statistics:
+  examples: 500
+  correct: 304
+  greedy_accuracy: 0.608
+  accuracy_95pct_wilson:
+  - 0.5645405202499838
+  - 0.6498126222103209
+  interval_scope: descriptive_single_run_not_method_difference_or_cross_seed_variance
+  percentile_method: linear_position_p_times_n_minus_1
+  length:
+    count: 500
+    total: 143171
+    mean: 286.342
+    median: 269.0
+    p90: 404.1
+    p95: 486.04999999999995
+    min: 115
+    max: 512
+  generation_seconds: 2099.6112063210094
+  elapsed_seconds: 2115.0069059710004
+  outcomes:
+  - outcome: correct
+    count: 304
+    fraction: 0.608
+    length:
+      count: 304
+      total: 79340
+      mean: 260.9868421052632
+      median: 248.0
+      p90: 358.4
+      p95: 387.24999999999983
+      min: 138
+      max: 486
+    generation_seconds: 1160.0807066010057
+    token_cost_fraction: 0.5541625049765665
+    time_cost_fraction: 0.5525216778746993
+  - outcome: incorrect
+    count: 178
+    fraction: 0.356
+    length:
+      count: 178
+      total: 55015
+      mean: 309.0730337078652
+      median: 294.0
+      p90: 415.0
+      p95: 484.45000000000005
+      min: 115
+      max: 510
+    generation_seconds: 809.8524946720063
+    token_cost_fraction: 0.38426077906838674
+    time_cost_fraction: 0.38571545638254134
+  - outcome: format_failure
+    count: 0
+    fraction: 0.0
+    length:
+      count: 0
+      total: 0
+      mean: null
+      median: null
+      p90: null
+      p95: null
+      min: null
+      max: null
+    generation_seconds: 0
+    token_cost_fraction: 0.0
+    time_cost_fraction: 0.0
+  - outcome: parse_failure
+    count: 2
+    fraction: 0.004
+    length:
+      count: 2
+      total: 624
+      mean: 312
+      median: 312.0
+      p90: 360.0
+      p95: 366.0
+      min: 252
+      max: 372
+    generation_seconds: 9.691868723999505
+    token_cost_fraction: 0.004358424541282802
+    time_cost_fraction: 0.0046160301939814075
+  - outcome: truncated
+    count: 16
+    fraction: 0.032
+    length:
+      count: 16
+      total: 8192
+      mean: 512
+      median: 512.0
+      p90: 512.0
+      p95: 512.0
+      min: 512
+      max: 512
+    generation_seconds: 119.98613632399793
+    token_cost_fraction: 0.05721829141376396
+    time_cost_fraction: 0.057146835548777905
+  length_bins_64:
+  - lower: 1
+    upper: 64
+    correct: 0
+    not_correct: 0
+  - lower: 65
+    upper: 128
+    correct: 0
+    not_correct: 1
+  - lower: 129
+    upper: 192
+    correct: 39
+    not_correct: 5
+  - lower: 193
+    upper: 256
+    correct: 122
+    not_correct: 45
+  - lower: 257
+    upper: 320
+    correct: 89
+    not_correct: 62
+  - lower: 321
+    upper: 384
+    correct: 38
+    not_correct: 33
+  - lower: 385
+    upper: 448
+    correct: 14
+    not_correct: 21
+  - lower: 449
+    upper: 512
+    correct: 2
+    not_correct: 29
+  improvement_vs_previous_pp: null
+forge_url: https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/642xtd8x
+notes: ../notes/642xtd8x.yaml

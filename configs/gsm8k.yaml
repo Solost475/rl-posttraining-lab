@@ -1,0 +1,13 @@
+# 只读取 main 配置的训练文件，test 不属于此入口的访问范围。
+dataset_id: openai/gsm8k
+dataset_config: main
+revision: "740312add88f781978c0658806c59bc2815b9866"
+train_file: main/train-00000-of-00001.parquet
+seed: 42
+validation_size: 500
+
+# 仅从训练侧删除与验证题高度相似的样本，保持验证集不变。
+ngram_size: 5
+near_duplicate_threshold: 0.9
+smoke_examples: 32
+smoke_validation_size: 8

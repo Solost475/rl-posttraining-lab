@@ -1,0 +1,30 @@
+# 复用 Initial 评测的数据来源和 prompt，不复制一份容易漂移的协议。
+evaluation_config: eval_gsm8k.yaml
+tracking_config: forge.yaml
+stage: E1
+training_seed: 42
+learning_rate: 0.00001
+epochs: 1
+micro_batch_size: 1
+gradient_accumulation_steps: 8
+max_sequence_length: 1024
+weight_decay: 0.01
+optimizer_foreach: false  # 记录优化器实现路径，降低 CUDA 临时峰值。
+max_grad_norm: 1.0
+warmup_ratio: 0.03
+gradient_checkpointing: true
+# 与验证周期对齐，保留中间 checkpoint 以便复查，不覆盖已有运行。
+checkpoint_every_steps: 200
+# 云端默认保存 checkpoint 清单/指纹；完整权重仅显式打开后上传。
+upload_checkpoint_weights: false
+
+# 固定验证题、只读验证；周期按 optimizer step，不是 microbatch。
+monitoring:
+  evaluate_on_start: true
+  validation_every_steps: 200
+  validation_limit: null  # 每次用完整 500 题算 teacher-forced loss，不生成 500 条回答。
+  generation_every_steps: 200
+  generation_examples: 4  # 固定样例，只作诊断，不能当完整验证准确率。
+  diagnostics_every_steps: 20
+  entropy_tokens_per_batch: 8
+  final_evaluation: true  # CLI 训练后自动对最终 checkpoint 做完整生成评测。

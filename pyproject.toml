@@ -1,0 +1,46 @@
+# 安装 src 下的正式模块，使隔离模式的脚本也能正常导入。
+[build-system]
+requires = ["setuptools==78.1.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rl-posttraining-lab"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "huggingface-hub>=2.2.0",
+    "pyarrow>=26.0.0",
+    "pyyaml>=6.0.3",
+    "sentencepiece>=0.2.1",
+    "torch==2.14.1+cu132",
+    "torchvision==0.29.1+cu132",
+    "transformers>=5.20.2",
+    "wandb>=0.31.0",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch" }
+torchvision = { index = "pytorch" }
+
+[[tool.uv.index]]
+name = "pytorch"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "ruff>=0.17.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["gpu: opt-in local GPU integration tests; enable with --run-gpu"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = false
+
+[tool.setuptools.package-data]
+monitor = ["templates/*.html"]

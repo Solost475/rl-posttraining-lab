@@ -1,0 +1,7 @@
+# 辅助阅读翻译与科研训练分离；文本只送到本机模型，不上传翻译服务。
+review_directory: ../outputs/case_review/paired-review-0fa10d93
+model_manifest: ../outputs/case_review/review_translator.json
+batch_size: 16
+num_beams: 4
+max_new_tokens: 256
+source_chunk_characters: 320

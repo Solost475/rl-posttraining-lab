@@ -1,0 +1,11 @@
+# 共同 Initial 在 6,973 道冻结训练题上的共享离线采样池（同时供 RSFT、DPO 与 RSFT-Matched 复用）。
+evaluation_config: eval_gsm8k.yaml
+tracking_config: forge.yaml
+stage: E1
+seed: 42
+num_samples: 4  # 按计划书每题采样 G=4 条回答。
+batch_size: 16  # 每批 16 题 × 4 条 = 64 条并发序列，实测峰值显存约 1.7 GiB、高吞吐。
+temperature: 0.8  # 兼顾模型原生分步推理质量与组内正负样本多样性。
+top_p: 1.0
+top_k: 0  # 关闭 top-k 截断。
+k_values: [1, 2, 4]

@@ -1,0 +1,36 @@
+stage: E1
+algorithm: SFT
+job_type: train
+run_id: bbr8h2uf
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 从共同 Initial 学习 GSM8K 官方参考解，建立人工参考解 SFT 对照；泛化效果须由同协议验证另外测量。
+observations:
+- 正式 seed42、6,973 题、1 epoch、872 个优化器步全部完成；非 provisional，不继承 16 题小集权重。
+- 输入 1,595,151 token，监督目标 878,996 token；本地执行 838.2866 秒（约 13 分 58 秒，最终云同步另计），完成计算窗口
+  826.0093 秒。
+- 训练路径的监督 token 加权平均 loss=0.42215297；首/末步 loss=0.68680719/0.45614931。训练过程中参数不断变化，此平均值不是最终冻结模型的训练集评测。
+- 前/后 50 步 loss 算术均值约 0.49838/0.38603，来自不同训练 batch，仅作描述，不据此宣称数学泛化改善。
+- 872/872 步的裁剪前梯度范数超过 max_grad_norm=1.0，均触发裁剪；所有记录有限，未发生 NaN/Inf。高裁剪比例不单独判定为梯度爆炸，后续需结合任务评测再决定是否做受控诊断。
+- 峰值 allocated=9,986,985,984 bytes，reserved=11,733,565,440 bytes；二者不能与整卡 nvidia-smi
+  占用直接等同。
+- 最终 checkpoint 的 6 个文件 SHA-256 与保存清单一致，可在 CPU 独立加载并完成有限值前向；采样 embedding 权重与 Initial
+  有差异。
+- Initial 根目录 7 个文件与此前快照哈希一致；Forge 服务端 finished，872 步及 token 总量读回一致，产物同步成功。
+hypotheses_pending_verification:
+- SFT 对固定验证集的准确率、格式遵循、截断和长度分布有何影响尚未测量；不预设会提升。
+limitations:
+- 仅一个训练 seed，无跨 seed 方差，不能作方法优劣的最终结论。
+- 尚未对这个新 checkpoint 执行固定 500 题生成评测，validation accuracy 和相对 Initial 的提升仍为未知。
+- 本轮未记录训练中的周期验证曲线，也没有中间 checkpoint；不能事后补造。
+- checkpoint 保存推理权重，不含用于断点续训的优化器状态。
+next_actions:
+- 为训练 checkpoint 接入来源/哈希校验，并使用同一 500 题、prompt、512 token 上限和验证器评测，与 Initial 的 61.8%
+  配对比较。
+- 继续封存最终 test；额外生成成本单独记录。
+owner_causal_conclusions: []
+source:
+  training_summary: outputs/sft/sft-train-_a3n3xhz/training.json
+  analysis: outputs/sft/sft-train-_a3n3xhz/analysis.json
+  checkpoint: checkpoints/step-000872
+forge_url: https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/bbr8h2uf

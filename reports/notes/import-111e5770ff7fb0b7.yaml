@@ -1,0 +1,45 @@
+stage: E0.4
+algorithm: Initial
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在固定的 500 题验证集上记录共同 Initial 的贪心起点、失败类型与成本，供后续方法同协议比较；本阶段没有训练。
+observations:
+  - 原评测报告时间为 2026-10-25T02:30:31Z，本次只是历史补录，不是重新训练或重新评测。
+  - 准确率为 309/500（61.8%）；首次基线没有前序方法，提升记录为 N/A，不写成 0，也不据此宣称某种后训练有效。
+  - 数值错误 167 题（33.4%）、格式失败 7 题（1.4%）、解析失败 2 题（0.4%）、截断 15 题（3.0%）；这些类别按冻结协议互斥记账。
+  - 总生成 145272 token，生成调用约 2099.70 秒、总耗时约 2101.78 秒；500 个唯一 ID 的逐题结果与汇总一致，所有失败回答也计入成本。
+  - 正确回答平均 266.2 token，数值错误回答平均 312.1 token；这只是相关性，不证明回答变长导致答错。
+  - 15 个截断回答均达到 512 token，合计消耗 7680 token，占全部生成 token 的约 5.29%。
+  - gsm8k-train-00601 的正文给出 7 秒，与参考值相同，但没有 boxed，按当前规则记为格式失败，不能把它直接改记为正确。
+  - gsm8k-train-06039 最后 boxed 是含变量的表达式而非数值；gsm8k-train-00191 最后 boxed 是两个动物数量而非要求的单一总数，二者按数值协议记为解析失败。
+  - 冻结数据、提示、模型 revision 和奖励代码均有指纹，后续比较必须检查协议与题目成员一致；5 题联通结果不与本次 500 题结果直接比较。
+hypotheses_pending_verification:
+  - 部分截断是否仅因预算不足尚未验证；可用同一批 15 题增加长度上限诊断，同时记录新增成本，不能只给新方法更长预算。
+  - 格式失败中有多少实际数值正确仍需逐题核对；不能为了回填分数改变主奖励，后续应把格式遵循与数值正确性分开看。
+  - 错误回答较长可能与题目难度、推理反复或其他因素有关；需要按同一题配对比较或做受控实验，当前不能确定原因。
+limitations:
+  - 单个 checkpoint、单次贪心评测，没有跨训练 seed 方差，尚无 Pass@k 或组内采样方差统计。
+  - 95% Wilson 区间约 57.47%–65.95% 仅是单次准确率的描述性区间，不是方法差异显著性检验。
+  - 这里只记录本次评测成本，不代表后训练 GPU 总预算、优化器显存或训练吞吐。
+  - 最终测试集继续封存；不能排除 Initial 预训练数据含 GSM8K，绝对成绩不等于无污染泛化能力。
+next_actions:
+  - 建立 SFT 对照组，仍使用同一 Initial、训练题库与验证协议，统一最终 boxed 格式，保留真实训练 token、GPU 时间和新 checkpoint。
+  - 先做小集过拟合和 mask/loss/参数更新检查，再正式跑 seed42；无论结果升降都登记，不预设 SFT 一定提升。
+  - 随机采样、Pass@k 与难度分组在后续生成池阶段补齐，不能把当前贪心基线当作这些诊断已完成。
+owner_causal_conclusions: []
+research_sources:
+  - title: MLflow Tracking
+    url: https://mlflow.org/docs/latest/ml/tracking/
+    supports: 按 run 关联参数、指标、代码版本、数据与产物；本项目采用相同记录原则，不额外部署第二套服务。
+  - title: W&B init parameters
+    url: https://docs.coreweave.com/products/wandb/ref/python/functions/init.md
+    supports: project 汇集所有实验，group 表示实验阶段，job_type 区分 train/eval，name 供人识别，config 保存完整设置。
+  - title: W&B SDK settings
+    url: https://docs.coreweave.com/products/wandb/ref/python/experiments/settings.md
+    supports: 区分 SDK/API base URL 与浏览器 UI 地址，认证和系统采样由 SDK 设置控制。
+  - title: Project access management
+    url: https://docs.coreweave.com/products/wandb/platform/hosting/iam/access-management/restricted-projects.md
+    supports: 项目访问范围应显式确认，不能依赖新项目默认可见性；本项目已实际读回 PRIVATE。
+  - title: PyTorch reproducibility
+    url: https://docs.pytorch.org/docs/2.14/notes/randomness.html
+    supports: 固定随机种子不保证跨版本或跨平台完全一致，因此必须同时记录环境、协议与实际数据版本。

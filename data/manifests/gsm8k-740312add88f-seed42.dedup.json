@@ -1,0 +1,18 @@
+{
+  "counts": {
+    "exact_duplicates_removed": 0,
+    "input": 7473,
+    "near_duplicates_removed": 0,
+    "train": 6973,
+    "validation": 500
+  },
+  "exact_duplicates": [],
+  "exact_policy": "keep_first_source_row",
+  "near_duplicate_threshold": 0.9,
+  "near_similarity": "set_jaccard",
+  "ngram_size": 5,
+  "ngram_tokenization": "whitespace_words",
+  "normalization": "NFKC_casefold_whitespace_v1",
+  "removed_train_validation_near_duplicates": [],
+  "test_comparison": "not_performed_test_sealed"
+}

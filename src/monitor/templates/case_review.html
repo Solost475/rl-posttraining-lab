@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>推理配对复核</title>
+<style>
+/* 工作台：固定样本索引＋题目全文＋等宽双栏原始回答，不隐藏长回答。 */
+:root {
+  color-scheme: light;
+  --bg: #f3f6f9; --surface: #ffffff; --ink: #1e2d3d;
+  --muted: #54687b; --line: #c9d5df; --accent: #1b6189;
+  --display: "Segoe UI", "Noto Sans CJK SC", system-ui, sans-serif;
+  --body: system-ui, -apple-system, "Noto Sans CJK SC", sans-serif;
+  --mono: "Cascadia Code", ui-monospace, "Noto Sans Mono", monospace;
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  color-scheme: dark;
+  --bg: #101b25; --surface: #172633; --ink: #e3edf5;
+  --muted: #adbfce; --line: #3e5363; --accent: #8bc8e9;
+} }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101b25; --surface: #172633; --ink: #e3edf5;
+  --muted: #adbfce; --line: #3e5363; --accent: #8bc8e9;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 var(--body); }
+.shell { max-width: 1480px; margin-inline: auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 48px; display: grid; gap: 22px; }
+h1,h2,h3,p { margin: 0; }
+h1,h2,h3 { font-family: var(--display); text-wrap: balance; }
+h1 { font-size: clamp(1.55rem, 3vw, 2.05rem); line-height: 1.25; }
+h2 { font-size: 1.15rem; } h3 { font-size: 1rem; }
+header { display: grid; gap: 8px; }
+.eyebrow { color: var(--accent); font: .8rem var(--mono); letter-spacing: .07em; }
+.subtle { color: var(--muted); font-size: .9rem; }
+a { color: var(--accent); text-underline-offset: .18em; }
+.notice { border-left: 3px solid var(--accent); padding-left: 14px; max-width: 80ch; }
+.controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.field { display: grid; gap: 5px; min-width: 0; flex: 1 1 170px; }
+.field.search { flex: 2 1 270px; }
+label { font-size: .85rem; color: var(--muted); }
+select,input,button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 5px; }
+select,input { width: 100%; min-width: 0; padding: 9px 10px; }
+button { padding: 8px 12px; cursor: pointer; }
+button:disabled { opacity: .45; cursor: default; }
+button:hover:not(:disabled),button[aria-current="true"] { border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.workspace { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 20px; align-items: start; }
+.workspace > *, .responses > * { min-width: 0; }
+aside { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); display: grid; gap: 10px; }
+.case-list { display: grid; gap: 5px; max-height: 70vh; overflow-y: auto; padding: 3px; }
+.case-button { display: grid; gap: 2px; text-align: left; width: 100%; }
+.case-button .identifier { font-size: .79rem; }
+.identifier { font-family: var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.case-button span:last-child { font-size: .76rem; color: var(--muted); }
+article { display: grid; gap: 18px; }
+.case-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.pager { display: flex; gap: 8px; }
+.panel { background: var(--surface); border: 1px solid var(--line); padding: 18px; display: grid; gap: 10px; }
+.question { white-space: pre-wrap; overflow-wrap: anywhere; }
+details { border-top: 1px solid var(--line); padding-top: 10px; }
+summary { cursor: pointer; color: var(--accent); }
+.reference { margin-top: 12px; }
+.responses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.response { display: grid; gap: 12px; background: var(--surface); border: 1px solid var(--line); padding: 18px; }
+.response header { border-bottom: 1px solid var(--line); padding-bottom: 12px; gap: 9px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .83rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .9rem/1.8 var(--mono); color: var(--ink); }
+.empty { padding-block: 32px; }
+footer { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 18px; }
+.file-links { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+[hidden] { display: none !important; }
+@media (max-width: 980px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  aside { position: static; }
+  .case-list { max-height: 170px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+}
+@media (max-width: 700px) {
+  .responses { grid-template-columns: minmax(0, 1fr); }
+  .panel,.response { padding: 14px; }
+  .shell { padding-block: 20px 32px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<main class="shell">
+<header>
+  <p class="eyebrow">PAIRED REASONING REVIEW · READ ONLY</p>
+  <h1 id="page-title">Initial 与 SFT 配对复核</h1>
+  <p id="source-summary" class="subtle"></p>
+</header>
+<p class="notice">先独立列出正确关系式，再核对两份回答的第一处可验证问题。<strong>本页只读，不自动保存人工判断。</strong>请只填写同目录 CSV 中“人工_”开头的列；答案正确与推理自洽要分开记录，原始分数不改写。</p>
+<p id="translation-notice" class="notice subtle" hidden></p>
+<section class="controls" aria-label="筛选配对案例">
+  <div class="field"><label for="language">阅读语言</label><select id="language"><option value="zh">中文辅助</option><option value="en">英文原文</option><option value="both">中英对照</option></select></div>
+  <div class="field"><label for="scope">样本范围</label><select id="scope"><option value="sample">固定 40 题试标集</option><option value="changed">全部变化题</option><option value="all">全部 500 题</option></select></div>
+  <div class="field"><label for="group">结果分组</label><select id="group"><option value="all">全部分组</option><option value="regressed">退步</option><option value="improved">改善</option><option value="stable_correct">稳定正确</option><option value="stable_incorrect">稳定失败</option></select></div>
+  <div class="field search"><label for="query">查找 ID、题目或回答</label><input id="query" type="search" placeholder="例如 gsm8k-train-00027" autocomplete="off"></div>
+</section>
+<div class="workspace">
+  <aside aria-label="案例列表"><p id="result-count" class="subtle" aria-live="polite"></p><div id="case-list" class="case-list"></div></aside>
+  <article id="case-detail">
+    <div class="case-heading"><h2 id="case-title" class="identifier"></h2><div class="pager"><button id="previous" type="button">上一题</button><button id="next" type="button">下一题</button></div></div>
+    <p id="case-transition" class="subtle"></p>
+    <section class="panel"><h3>题目</h3><div id="question" class="question"></div><details id="reference-details"><summary>展开官方参考解与参考值（建议先独立列式）</summary><div class="reference"><p id="reference-answer" class="subtle"></p><div id="reference-solution"></div></div></details></section>
+    <div class="responses"><section id="initial-response" class="response"></section><section id="current-response" class="response"></section></div>
+    <p class="subtle">人工判断留在 CSV：关键关系式、第一处问题原文、主错误类型、两侧数值判断与推理质量、是否仅协议变化、置信度、复核人、日期、状态、备注及待验证假设。</p>
+  </article>
+  <p id="empty-state" class="empty subtle" hidden>没有匹配的案例。可清空搜索，或把样本范围改为“全部 500 题”。</p>
+</div>
+<footer>
+  <p class="subtle">试标集按分组定额抽样，并覆盖少见的格式／解析／截断转移。它不是总体代表样本，不能直接用试标比例解释全部退步原因。参考解也可能有问题；争议另记，原始评分保持冻结。</p>
+  <nav class="file-links" aria-label="本地复核文件"><a href="review_sample.csv">40 题标注 CSV</a><a href="changed_pairs.csv">全部变化题 CSV</a><a href="all_pairs.csv">全部配对 CSV</a><a href="all_pairs.jsonl">原文 JSONL</a><a href="manifest.json">来源与抽样清单</a><a href="review_instructions.txt">标注说明</a></nav>
+  <p class="subtle">CSV 对潜在公式文本作安全转义；原文完整保存在 JSONL 和本页。新导出写入独立目录，不覆盖已填写的标注。此页不联网、不上传内容。</p>
+</footer>
+</main>
+<script id="review-data" type="application/json">@@REVIEW_DATA@@</script>
+<script>
+"use strict";
+const payload = JSON.parse(document.getElementById("review-data").textContent);
+const pairs = payload.pairs;
+const manifest = payload.manifest;
+const translations = payload.translations || {};
+const translationMetadata = payload.translation_metadata;
+let language = Object.keys(translations).length ? "zh" : "en";
+const groupNames = {regressed:"退步", improved:"改善", stable_correct:"稳定正确", stable_incorrect:"稳定失败"};
+const outcomes = {correct:"正确", incorrect:"数值错误", format_failure:"格式失败", parse_failure:"解析失败", truncated:"截断"};
+const byId = id => document.getElementById(id);
+const order = ["regressed", "improved", "stable_correct", "stable_incorrect"];
+pairs.sort((a,b) => order.indexOf(a.group)-order.indexOf(b.group) || a.id.localeCompare(b.id));
+for (const pair of pairs) pair.searchText = [pair.id, pair.question, pair.initial_response, pair.current_response, ...Object.values(translations[pair.id] || {}).map(entry => entry.text)].join("\n").toLowerCase();
+let visible = [], selected = 0;
+byId("language").value = language;
+byId("language").options[0].disabled = !Object.keys(translations).length;
+byId("language").options[2].disabled = !Object.keys(translations).length;
+if (translationMetadata) {
+  byId("translation-notice").hidden = false;
+  byId("translation-notice").textContent = `中文为本地机器辅助译文（${translationMetadata.translated_pairs} 题），未经人工审校。原回答中的数值和公式不作解题修正，但仍可能有语义误译；疑点请展开英文核对。评分与token数始终来自原始英文，中文不参与评分。`;
+}
+byId("page-title").textContent = `${manifest.reference_model} 与 ${manifest.current_model} 配对复核`;
+byId("source-summary").textContent = `来源 ${manifest.reference_id} / ${manifest.current_id} · ${manifest.total_pairs} 组配对 · ${manifest.sample_size} 题试标 · 抽样 seed ${manifest.review_sampling_seed} · 人工列初始全空`;
+byId("scope").options[0].textContent = `固定 ${manifest.sample_size} 题试标集`;
+byId("scope").options[2].textContent = `全部 ${manifest.total_pairs} 题`;
+function node(tag, text, className) {
+  const result = document.createElement(tag);
+  if (text !== undefined) result.textContent = String(text);
+  if (className) result.className = className;
+  return result;
+}
+function renderText(container, pair, field) {
+  container.replaceChildren();
+  const original = pair[field];
+  const translated = (translations[pair.id] || {})[field];
+  if (language === "en" || !translated) {
+    if (language !== "en" && !translated) container.append(node("p", "本段尚无中文辅助译文，保留英文。", "subtle"));
+    container.append(node("pre", original));
+    return;
+  }
+  container.append(node("pre", translated.text));
+  if (translated.retained_segments) container.append(node("p", "部分片段为保护原意而保留英文，请核对原文。", "subtle"));
+  const details = node("details");
+  details.open = language === "both";
+  details.append(node("summary", "English 原文（点击展开核对）"), node("pre", original));
+  container.append(details);
+}
+function response(container, pair, prefix, title) {
+  container.replaceChildren();
+  const header = node("header");
+  header.append(node("h3", title));
+  const meta = node("div", undefined, "meta");
+  const answer = pair[`${prefix}_answer`];
+  for (const text of [outcomes[pair[`${prefix}_outcome`]], `奖励 ${pair[`${prefix}_reward`]}`, `${pair[`${prefix}_tokens`]} 原始token`, `截断：${pair[`${prefix}_truncated`] ? "是" : "否"}`, `抽取值：${answer === null || answer === "" ? "无" : answer}`]) meta.append(node("span", text));
+  header.append(meta);
+  const content = node("div");
+  renderText(content, pair, `${prefix}_response`);
+  container.append(header, content);
+}
+function renderCase() {
+  const pair = visible[selected];
+  byId("case-detail").hidden = !pair;
+  byId("empty-state").hidden = Boolean(pair);
+  byId("result-count").textContent = pair ? `筛选到 ${visible.length} 题 · 当前 ${selected+1}/${visible.length}` : "筛选到 0 题";
+  for (const button of byId("case-list").children) button.setAttribute("aria-current", String(Boolean(pair) && button.dataset.caseId === pair.id));
+  if (!pair) return;
+  byId("case-title").textContent = pair.id;
+  byId("case-transition").textContent = `${groupNames[pair.group]} · ${pair.transition_label} · ${pair.sampled ? `试标第 ${pair.sample_order} 题` : "未纳入试标集"} · 原文件行号 ${pair.initial_line} / ${pair.current_line} · 人工状态：未标注`;
+  renderText(byId("question"), pair, "question");
+  byId("reference-answer").textContent = `参考数值：${pair.reference_answer}`;
+  renderText(byId("reference-solution"), pair, "reference_solution");
+  byId("reference-details").open = false;
+  response(byId("initial-response"), pair, "initial", `${manifest.reference_model} 原始回答`);
+  response(byId("current-response"), pair, "current", `${manifest.current_model} 原始回答`);
+  byId("previous").disabled = selected === 0;
+  byId("next").disabled = selected === visible.length-1;
+}
+function filter() {
+  const query = byId("query").value.trim().toLowerCase();
+  const scope = byId("scope").value, group = byId("group").value;
+  visible = pairs.filter(pair => (scope === "all" || (scope === "sample" ? pair.sampled : ["regressed","improved"].includes(pair.group))) && (group === "all" || pair.group === group) && (!query || pair.searchText.includes(query)));
+  selected = 0;
+  byId("case-list").replaceChildren();
+  visible.forEach((pair,index) => {
+    const button = node("button", undefined, "case-button");
+    button.type = "button"; button.dataset.caseId = pair.id;
+    button.append(node("span",pair.id,"identifier"), node("span",`${groupNames[pair.group]} · ${pair.transition_label}`));
+    button.addEventListener("click",() => { selected=index; renderCase(); });
+    byId("case-list").append(button);
+  });
+  renderCase();
+}
+byId("language").addEventListener("change", () => { language=byId("language").value; renderCase(); });
+for (const id of ["scope","group"]) byId(id).addEventListener("change",filter);
+byId("query").addEventListener("input",filter);
+byId("previous").addEventListener("click",() => { if (selected>0) { selected--; renderCase(); } });
+byId("next").addEventListener("click",() => { if (selected<visible.length-1) { selected++; renderCase(); } });
+document.addEventListener("keydown",event => {
+  if (event.ctrlKey || event.altKey || event.metaKey || ["INPUT","SELECT","TEXTAREA"].includes(event.target.tagName)) return;
+  if (event.key === "ArrowLeft" && selected>0) { event.preventDefault(); selected--; renderCase(); }
+  if (event.key === "ArrowRight" && selected<visible.length-1) { event.preventDefault(); selected++; renderCase(); }
+});
+filter();
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Secrets and local environment overrides
+.env
+.env.*
+
+# Machine-local manifests, datasets, weights, and generated artifacts
+data/initial_model.json
+/data/raw/
+/data/processed/
+/models/
+/checkpoints/
+/logs/
+/runs/
+/outputs/
+/plots/
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.ckpt

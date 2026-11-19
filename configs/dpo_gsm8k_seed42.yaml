@@ -1,0 +1,30 @@
+# E1 DPO（直接偏好优化）：复用共享离线采样池 (e1g5zq9u) 中的 3,697 道 mixed 混合组题。
+evaluation_config: eval_gsm8k.yaml
+tracking_config: forge.yaml
+rollout_pool_summary: ../outputs/rollout_pool/gsm8k-rollout-pool-b67vq74k/pool_summary.json
+stage: E1
+training_seed: 42
+beta: 0.1  # 控制策略偏离冻结参考模型 Initial 的强度（经典 DPO 起点）。
+learning_rate: 0.0000005  # 5e-7：全参数 DPO 温和学习率，防止 chosen/rejected 对数概率同步塌缩。
+epochs: 1
+micro_batch_size: 1
+gradient_accumulation_steps: 8  # 每步 8 对偏好样本，约 463 个优化器步。
+max_sequence_length: 1024
+ref_precompute_batch_size: 1  # 与 micro_batch_size=1 对齐：既消除批量 padding 的 bf16 舍入差（首步精确为 ln2），又避免大词表 logits 峰值显存飙升。
+weight_decay: 0.01
+optimizer_foreach: false
+max_grad_norm: 1.0
+warmup_ratio: 0.05
+gradient_checkpointing: true
+checkpoint_every_steps: 200
+upload_checkpoint_weights: false
+
+monitoring:
+  evaluate_on_start: true
+  validation_every_steps: 200
+  validation_limit: null
+  generation_every_steps: 200
+  generation_examples: 4
+  diagnostics_every_steps: 20
+  entropy_tokens_per_batch: 8
+  final_evaluation: true

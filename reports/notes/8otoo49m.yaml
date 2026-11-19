@@ -1,0 +1,37 @@
+stage: E1
+algorithm: SFT
+job_type: train
+run_id: 8otoo49m
+objective: 建立官方人工参考解SFT对照并验证监控闭环；同时报告拟合指标与真实生成结果，无论升降均记录。
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+observations:
+- 监控版 SFT seed42/1 epoch/6,973 题/872 步与最终完整 500 题生成评测均完成；不是4题诊断结果。
+- 同一验证成员、prompt、seed42、512新token上限、bf16/SDPA贪心和verifier的配对比较通过：Initial 309/500=61.8%，SFT
+  243/500=48.6%，下降13.2个百分点。
+- 逐题有51道从错变对、117道从对变错、332道奖励不变；这是单次配对描述，不是跨seed方差或因果证明。
+- 训练内固定500题 loss 在 step0/200/400/600/800/872 为 0.708779/0.440184/0.420728/0.409036/0.396760/0.395836；对应token
+  accuracy从83.80%升至88.57%。六个点已从Forge history读回，不是事后重建。
+- 最终独立bf16评测的参考loss=0.395789、PPL=1.485556、token accuracy=88.59%；训练中诊断使用FP32主权重autocast，精度口径另行标注。词级参考指标改善不等于自由生成整题准确率改善。
+- SFT数值错误249、格式失败0、解析失败0、截断8；Initial分别为167、7、2、15。平均回答长度从290.544降到123.786 token，仅记录共变，不归因为长度导致准确率下降。
+- 24条固定4题诊断样本全部保留，训练内验证前向3000题次，验证输入671,940 token，诊断生成3,626 token；这些额外成本没有隐藏。
+- 训练过程监督token加权平均loss=0.42233252；它来自变化中的参数，不是最终冻结模型的训练集评测。
+- 训练过程约995.877秒（含周期监控）、最终评测约988.014秒，二者最终云同步另计；最终生成61,893 token，generation_seconds约974.068。
+- 两次run的服务端状态均finished，最终逐题表500行；五个checkpoint文件清单、Initial七文件及旧实验原始source哈希已核验。
+hypotheses_pending_verification:
+- 人工参考解及计算标记的输出风格是否改变了自由生成推理，需在退步/改善样本上核对并设计受控对照，当前未证实。
+- 回答明显变短、不同checkpoint位置和本次学习率/裁剪设置是否影响整题表现尚未分离；不能仅凭相关变化选定原因。
+limitations:
+- 单个训练seed与一套预设超参，不能推断所有SFT都会下降或证明具体机制。
+- 周期4题生成只有诊断用途，不能据其波动代替完整500题，也未把最优小样本点当最终结果。
+- Initial历史评测没有独立bf16参考loss；表格该值留空，训练内step0loss不回填篡改历史报告。
+- 本次显式AdamW foreach=False且增加监控，硬件还存在其他占用；不能将新旧耗时/显存差异全归因于某一个因素。
+- 最终test仍封存；Initial官方训练可能接触过相关题，绝对成绩不是无污染泛化保证。
+next_actions:
+- 优先查看117道退步与51道改善样本，分别核对数值推理、格式、终止与长度变化，保留反例；不先凭loss继续加训练轮数。
+- 是否对中间checkpoint或SFT数据风格做受控诊断由后续实验决定；不自动启动新的调参、额外训练或GRPO。
+owner_causal_conclusions: []
+source_training_run_id: 8otoo49m
+source_evaluation_run_id: 7ijf6lry
+analysis_file: outputs/sft/sft-train-ug8ot4a1/analysis.json
+comparison_file: /home/solost/Projects/rl-posttraining-lab/outputs/sft/evaluation/gsm8k-validation-_771pn8l/comparison.json

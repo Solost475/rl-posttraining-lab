@@ -1,0 +1,25 @@
+stage: E1
+algorithm: RSFT
+job_type: eval
+run_id: 642xtd8x
+source_training_run_id: yymm5olh
+source_rollout_pool_run_id: e1g5zq9u
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在与 Initial 及官方参考解 SFT 完全相同的冻结 500 题验证集协议下评测 E1 RSFT 最终 checkpoint，检验模型自生成同分布正确 CoT 能否消除官方参考解 SFT 的退步并冲击更高准确率。
+observations:
+- 最终 checkpoint（step-000669）完成完整 500/500 题贪心验证评测：准确率 304/500 = 60.8%（95% Wilson 区间 56.45%–64.98%）。
+- 严格同超参（seed=42, lr=1e-5, 1 epoch, microbatch=1, grad_accum=8）受控对比：相比官方参考解 SFT（48.6%，243/500）回升 +12.2 个百分点；相比共同 Initial（61.8%，309/500）差 -1.0 个百分点（5 题，55 题错→对、60 题对→错、385 题不变）。
+- 500 题验证结果分布：correct 304（60.8%）、incorrect 178（35.6%）、format_failure 0（0.0%，Initial 为 7）、parse_failure 2（0.4%）、truncated 16（3.2%，Initial 为 15）。
+- 回答长度与格式：平均生成 286.34 token（中位数 269.0，总生成 143,171 token），含 `<<...>>` 计算标记的回答为 0/500（官方 SFT 为 495/500），完整保留 Initial 原生分步推理风格（Initial 平均 290.54 token）。
+- 按 E0.5 固定难度分层对比贪心准确率：Easy（122 题）Initial 96.72% / SFT 75.41% / RSFT 94.26%（较 SFT 回升 +18.85 pp）；Medium（157 题）Initial 78.34% / SFT 62.42% / RSFT 77.71%（+15.29 pp）；Hard（221 题）Initial 30.77% / SFT 23.98% / RSFT 30.32%（+6.34 pp）。
+- 对官方人工参考解的独立 bf16 teacher-forced 验证 loss 为 0.7857（token accuracy 82.94%），高于官方 SFT 的 0.3958，但生成解题准确率反而高出 12.2 个百分点。
+hypotheses_pending_verification:
+- 同超参下从外部参考解换成自生成正确解即可挽回 92.4% 的准确率损失（+12.2/13.2 pp），强烈支持“外部参考解风格冲突导致 SFT 退步”的假设。
+- 单轮 RSFT 未能显著超越已经过官方指令微调的 Initial（60.8% vs 61.8%），可能因为：① 自生成正确轨迹在 Initial 下本就处于高似然区（前 50 步训练 loss 仅 0.1606）；② 纯正样本最大似然不惩罚高概率错误分支，且 lr=1e-5 无 reference KL 锚定带来轻微漂移。下一步通过 DPO（引入负样本 + ref 锚定 + lr=5e-7）与在线 GRPO/PPO 进一步检验。
+limitations:
+- 单训练 seed=42、单套预设超参（沿用 SFT 的 lr=1e-5 以保持严格单变量受控对照），尚未测试更小学习率（如 2e-6）或多轮迭代 RSFT。
+- 55 错→对与 60 对→错的净差（-5 题 / -1.0 pp）小于 500 题单次评测标准误（约 2.2 pp），统计上与 Initial 持平而非显著退步。
+next_actions:
+- 复用同一共享采样池（e1g5zq9u）中的 3,697 道混合组题目构造正负偏好对，实现并运行 E1 DPO（及 E2 RSFT-Matched），检验显式压低错误回答对数概率与 reference 锚定能否突破 61.8%。
+owner_causal_conclusions: []
