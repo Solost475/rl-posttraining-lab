@@ -1,0 +1,46 @@
+# E1 GRPO：基于共同 Initial 的单卡无 Critic 在线 RL 主配置
+# 每 rollout step 采 4 题 × 8 条 = 32 条在线轨迹（T=1.0, top_k=0 对齐 E0.5 诊断口径），
+# 200 rollout steps 共 6,400 条在线生成 × 2 次策略迭代 = 400 个优化器步。
+evaluation_config: eval_gsm8k.yaml
+tracking_config: forge.yaml
+stage: E1
+algorithm: GRPO
+training_seed: 42
+
+prompts_per_step: 4
+group_size: 8
+rollout_steps: 200
+max_new_tokens: 512
+temperature: 1.0
+top_p: 1.0
+top_k: 0
+
+advantage_mode: group_mean
+use_std_norm: true
+length_norm: per_sequence
+update_signs: both
+filter_zero_variance: false
+clip_eps: 0.2
+kl_beta: 0.04
+num_iterations: 2
+
+learning_rate: 0.000001
+max_sequence_length: 1024
+weight_decay: 0.01
+max_grad_norm: 1.0
+warmup_ratio: 0.05
+gradient_checkpointing: true
+optimizer_foreach: false
+ref_model_offload_to_cpu: true
+checkpoint_every_steps: 100
+upload_checkpoint_weights: false
+
+monitoring:
+  evaluate_on_start: true
+  validation_every_steps: 50
+  validation_limit: null
+  generation_every_steps: 50
+  generation_examples: 4
+  diagnostics_every_steps: 20
+  entropy_tokens_per_batch: 8
+  final_evaluation: true

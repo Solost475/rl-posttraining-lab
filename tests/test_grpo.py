@@ -1,0 +1,408 @@
+"""GRPO / RLOO / Dr.GRPO 离线 CPU 单元测试与参照公式数值对齐。"""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+import torch
+import torch.nn.functional as F
+from transformers import Qwen2Config, Qwen2ForCausalLM
+
+from algos.grpo import (
+    compute_group_advantages,
+    compute_grpo_loss,
+    compute_kl_k3,
+    compute_per_token_logprobs,
+    require_grpo_core,
+)
+from algos.grpo_training import load_grpo_config, run_grpo
+from algos.sft import build_response_labels
+from monitor.sft_monitor import SFTMonitoringConfig
+from rollout.checkpoints import read_checkpoint
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_require_grpo_core_passes() -> None:
+    require_grpo_core()
+
+
+def test_group_advantages_grpo_and_zero_variance_safety() -> None:
+    rewards = torch.tensor(
+        [
+            [1.0, 0.0, 1.0, 0.0],  # 2/4 mixed: mean=0.5, std=0.5 -> +1, -1, +1, -1
+            [1.0, 1.0, 1.0, 1.0],  # all correct -> strictly 0
+            [0.0, 0.0, 0.0, 0.0],  # all wrong -> strictly 0
+            [1.0, 0.0, 0.0, 0.0],  # 1/4 mixed: mean=0.25, std=sqrt(3)/4
+        ]
+    )
+    adv, stats = compute_group_advantages(
+        rewards, advantage_mode="group_mean", use_std_norm=True, eps=1e-8
+    )
+    assert torch.allclose(adv[0], torch.tensor([1.0, -1.0, 1.0, -1.0]), atol=1e-6)
+    assert torch.equal(adv[1], torch.zeros(4))
+    assert torch.equal(adv[2], torch.zeros(4))
+    expected_std = math.sqrt(3.0) / 4.0
+    expected_row3 = torch.tensor([0.75, -0.25, -0.25, -0.25]) / (expected_std + 1e-8)
+    assert torch.allclose(adv[3], expected_row3, atol=1e-6)
+
+    assert stats["zero_variance_groups"] == 2
+    assert stats["effective_groups"] == 2
+    assert stats["all_correct_groups"] == 1
+    assert stats["all_wrong_groups"] == 1
+    assert math.isclose(float(stats["zero_variance_group_fraction"]), 0.5)
+    assert math.isclose(float(stats["effective_group_fraction"]), 0.5)
+
+
+def test_group_advantages_rloo_leave_one_out_identity() -> None:
+    rewards = torch.tensor([[1.0, 0.0, 0.0, 1.0], [1.0, 0.0, 0.0, 0.0]])
+    adv, _ = compute_group_advantages(
+        rewards, advantage_mode="leave_one_out", use_std_norm=False
+    )
+    # Row 0: r=[1,0,0,1], LOO baselines = [1/3, 2/3, 2/3, 1/3] -> A = [2/3, -2/3, -2/3, 2/3]
+    assert torch.allclose(
+        adv[0], torch.tensor([2 / 3, -2 / 3, -2 / 3, 2 / 3]), atol=1e-6
+    )
+    # Row 1: r=[1,0,0,0], LOO baselines = [0, 1/3, 1/3, 1/3] -> A = [1, -1/3, -1/3, -1/3]
+    assert torch.allclose(
+        adv[1], torch.tensor([1.0, -1 / 3, -1 / 3, -1 / 3]), atol=1e-6
+    )
+
+    # 代数恒等式：RLOO 精确等于 G/(G-1) * (r - mean(r))
+    grpo_no_std, _ = compute_group_advantages(
+        rewards, advantage_mode="group_mean", use_std_norm=False
+    )
+    assert torch.allclose(adv, (4.0 / 3.0) * grpo_no_std, atol=1e-6)
+
+
+def test_group_advantages_update_signs_ablations() -> None:
+    rewards = torch.tensor([[1.0, 0.0, 1.0, 0.0]])
+    pos, _ = compute_group_advantages(
+        rewards,
+        advantage_mode="group_mean",
+        use_std_norm=True,
+        update_signs="positive_only",
+    )
+    neg, _ = compute_group_advantages(
+        rewards,
+        advantage_mode="group_mean",
+        use_std_norm=True,
+        update_signs="negative_only",
+    )
+    assert torch.allclose(pos, torch.tensor([[1.0, 0.0, 1.0, 0.0]]), atol=1e-6)
+    assert torch.allclose(neg, torch.tensor([[0.0, -1.0, 0.0, -1.0]]), atol=1e-6)
+
+
+def test_per_token_logprobs_and_entropy_match_reference_formula() -> None:
+    torch.manual_seed(7)
+    # 故意让 EOS(2) 与 PAD(2) 同 ID，验证按位置 mask 保留回答末尾真实 EOS 而屏蔽右侧 PAD。
+    input_ids = torch.tensor([[5, 6, 3, 4, 2, 2], [5, 7, 1, 2, 2, 2]])
+    attention_mask = torch.tensor([[1, 1, 1, 1, 1, 0], [1, 1, 1, 1, 0, 0]])
+    prompt_lengths = torch.tensor([2, 2])
+    labels = build_response_labels(input_ids, attention_mask, prompt_lengths)
+
+    logits = torch.randn(2, 6, 11, requires_grad=True)
+    temperature = 0.8
+    logps, valid_mask, entropy = compute_per_token_logprobs(
+        logits, labels, temperature=temperature, compute_entropy=True
+    )
+    assert entropy is not None
+    assert valid_mask[0].tolist() == [False, True, True, True, False]
+    assert valid_mask[1].tolist() == [False, True, True, False, False]
+
+    # 对照显式 log_softmax(logits / T) + gather
+    ref_log_probs = F.log_softmax(logits[:, :-1, :].float() / temperature, dim=-1)
+    safe_targets = torch.clamp(labels[:, 1:], min=0)
+    gathered = ref_log_probs.gather(dim=-1, index=safe_targets.unsqueeze(-1)).squeeze(
+        -1
+    )
+    ref_expected = torch.where(valid_mask, gathered, torch.zeros_like(gathered))
+    assert torch.allclose(logps, ref_expected, atol=1e-6)
+
+    # 对照显式 Shannon 熵 -Σ p log p
+    probs = torch.exp(ref_log_probs)
+    ref_entropy = -(probs * ref_log_probs).sum(dim=-1)
+    ref_entropy = torch.where(valid_mask, ref_entropy, torch.zeros_like(ref_entropy))
+    assert torch.allclose(entropy, ref_entropy, atol=1e-6)
+
+
+def test_kl_k3_nonnegative_and_exact_gradient() -> None:
+    policy_lp = torch.tensor([-2.5, -0.3, -1.0, -4.0], requires_grad=True)
+    ref_lp = torch.tensor([-1.5, -0.3, -2.2, -3.1])
+    kl = compute_kl_k3(policy_lp, ref_lp)
+    assert (kl >= -1e-7).all().item()
+    assert abs(float(kl[1].item())) < 1e-7
+
+    kl.sum().backward()
+    # d/d(logπ_θ) [exp(logπ_ref - logπ_θ) - (logπ_ref - logπ_θ) - 1] = 1 - exp(logπ_ref - logπ_θ)
+    expected_grad = 1.0 - torch.exp(ref_lp - policy_lp.detach())
+    assert policy_lp.grad is not None
+    assert torch.allclose(policy_lp.grad, expected_grad, atol=1e-6)
+
+
+@pytest.mark.parametrize("length_norm", ["per_sequence", "constant", "token_mean"])
+def test_grpo_loss_numerical_alignment_and_clip_activation(length_norm: str) -> None:
+    # 构造 2 条不同长度的序列：seq0 有 2 个 token（A=+1.0），seq1 有 4 个 token（A=-1.0）。
+    mask = torch.tensor(
+        [
+            [True, True, False, False],
+            [True, True, True, True],
+        ]
+    )
+    old_lp = torch.tensor(
+        [
+            [-1.0, -1.0, 0.0, 0.0],
+            [-1.0, -1.0, -1.0, -1.0],
+        ]
+    )
+    ref_lp = old_lp - 0.1
+    # 故意让 seq0[0] 触发正优势上界裁剪 (ratio = exp(0.5) ≈ 1.6487 > 1.2)，
+    # seq0[1] 未触发裁剪 (ratio = exp(-0.4) ≈ 0.6703 < 0.8，但 A>0 时悲观下界取未裁剪的 surr1!)，
+    # seq1[0] 触发负优势下界裁剪 (ratio = exp(-0.5) ≈ 0.6065 < 0.8，A<0 时悲观下界取 clipped 0.8!)。
+    policy_lp = torch.tensor(
+        [
+            [-0.5, -1.4, 0.0, 0.0],
+            [-1.5, -1.0, -0.9, -1.1],
+        ],
+        requires_grad=True,
+    )
+    adv = torch.tensor([1.0, -1.0])
+    clip_eps = 0.2
+    kl_beta = 0.05
+    const_len = 8
+
+    loss, metrics = compute_grpo_loss(
+        policy_lp,
+        old_lp,
+        mask,
+        adv,
+        ref_logprobs=ref_lp,
+        clip_eps=clip_eps,
+        kl_beta=kl_beta,
+        length_norm=length_norm,  # type: ignore[arg-type]
+        constant_norm_length=const_len if length_norm == "constant" else None,
+    )
+
+    # 独立参照公式验证
+    ratio = torch.exp(policy_lp.detach() - old_lp)
+    surr1 = ratio * adv[:, None]
+    surr2 = torch.clamp(ratio, 1.0 - clip_eps, 1.0 + clip_eps) * adv[:, None]
+    pg = -torch.minimum(surr1, surr2)
+    kl = torch.exp(ref_lp - policy_lp.detach()) - (ref_lp - policy_lp.detach()) - 1.0
+    per_tok = (pg + kl_beta * kl) * mask.float()
+    if length_norm == "per_sequence":
+        expected = (per_tok.sum(dim=1) / mask.float().sum(dim=1)).mean()
+    elif length_norm == "constant":
+        expected = (per_tok.sum(dim=1) / float(const_len)).mean()
+    else:
+        expected = per_tok.sum() / mask.float().sum()
+
+    assert torch.allclose(loss.detach(), expected, atol=1e-6)
+    # 总共 6 个有效 token，恰好 2 个（seq0[0] 和 seq1[0]）触发了悲观下界裁剪 -> 2/6
+    assert math.isclose(metrics["clip_fraction"], 2.0 / 6.0, rel_tol=1e-6)
+
+    # 验证被裁剪位置（无 KL 时）梯度严格为 0
+    policy_lp_nocl = policy_lp.detach().clone().requires_grad_(True)
+    loss_nocl, _ = compute_grpo_loss(
+        policy_lp_nocl,
+        old_lp,
+        mask,
+        adv,
+        clip_eps=clip_eps,
+        kl_beta=0.0,
+        length_norm=length_norm,  # type: ignore[arg-type]
+        constant_norm_length=const_len if length_norm == "constant" else None,
+    )
+    loss_nocl.backward()
+    assert policy_lp_nocl.grad is not None
+    assert abs(float(policy_lp_nocl.grad[0, 0].item())) == 0.0  # clipped (A>0, r>1+eps)
+    assert float(policy_lp_nocl.grad[0, 1].item()) < 0.0  # NOT clipped (A>0, r<1-eps)
+    assert abs(float(policy_lp_nocl.grad[1, 0].item())) == 0.0  # clipped (A<0, r<1-eps)
+    assert float(policy_lp_nocl.grad[1, 1].item()) > 0.0  # NOT clipped (A<0, r=1.0)
+
+
+def test_dr_grpo_constant_length_norm_removes_wrong_length_dilution() -> None:
+    """复现 Dr.GRPO 论文核心洞见：per_sequence 稀释长错回答单 token 惩罚，constant 消除该偏差。"""
+    mask = torch.tensor([[True, True, False, False], [True, True, True, True]])
+    old_lp = torch.full((2, 4), -1.0)
+    adv = torch.tensor([-1.0, -1.0])
+
+    # per_sequence：2 token 错答 vs 4 token 错答，长错答的单 token 梯度仅为短错答一半
+    p1 = old_lp.clone().requires_grad_(True)
+    loss_seq, _ = compute_grpo_loss(
+        p1, old_lp, mask, adv, kl_beta=0.0, length_norm="per_sequence"
+    )
+    loss_seq.backward()
+    assert p1.grad is not None
+    assert math.isclose(
+        float(p1.grad[0, 0].item()), 2.0 * float(p1.grad[1, 0].item()), rel_tol=1e-6
+    )
+
+    # constant (Dr.GRPO)：无论错答长短，每个 token 承受完全相同的惩罚梯度
+    p2 = old_lp.clone().requires_grad_(True)
+    loss_const, _ = compute_grpo_loss(
+        p2,
+        old_lp,
+        mask,
+        adv,
+        kl_beta=0.0,
+        length_norm="constant",
+        constant_norm_length=8,
+    )
+    loss_const.backward()
+    assert p2.grad is not None
+    assert math.isclose(
+        float(p2.grad[0, 0].item()), float(p2.grad[1, 0].item()), rel_tol=1e-6
+    )
+
+
+class _TinyTokenizer:
+    pad_token_id = 0
+    eos_token_id = 1
+    vocab_size = 32
+
+    def apply_chat_template(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        tokenize: bool = True,
+        add_generation_prompt: bool = True,
+        return_dict: bool = False,
+    ) -> list[int]:
+        del add_generation_prompt, return_dict
+        assert tokenize is True
+        # 用文本长度构造稳定的非空 token ID 序列（范围 2..30）
+        base = [2 + (ord(ch) % 25) for ch in messages[0]["content"][:6]]
+        if len(messages) > 1:
+            base += [2 + (ord(ch) % 25) for ch in messages[1]["content"][:4]] + [1]
+        return base
+
+    def save_pretrained(self, directory: Path) -> None:
+        (directory / "tokenizer_config.json").write_text("{}", encoding="utf-8")
+
+
+def test_run_grpo_cpu_end_to_end_with_monitoring_and_checkpoints(
+    tmp_path: Path,
+) -> None:
+    config = load_grpo_config(PROJECT_ROOT / "configs" / "grpo_gsm8k_seed42.yaml")
+    config = replace(
+        config,
+        tracking_config=None,
+        prompts_per_step=2,
+        group_size=2,
+        rollout_steps=2,
+        max_new_tokens=8,
+        num_iterations=2,
+        kl_beta=0.04,
+        filter_zero_variance=True,
+        gradient_checkpointing=False,
+        ref_model_offload_to_cpu=False,
+        checkpoint_every_steps=0,
+        monitoring=SFTMonitoringConfig(
+            evaluate_on_start=True,
+            validation_every_steps=1,
+            validation_limit=2,
+            generation_every_steps=0,
+            final_evaluation=False,
+        ),
+    )
+
+    def _tiny_loader(
+        _manifest_path: Path,
+    ) -> tuple[dict[str, Any], Any, Qwen2ForCausalLM]:
+        tiny_cfg = Qwen2Config(
+            vocab_size=32,
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=1,
+            num_attention_heads=2,
+            num_key_value_heads=2,
+            bos_token_id=1,
+            eos_token_id=1,
+        )
+        model = Qwen2ForCausalLM(tiny_cfg)
+        return {}, _TinyTokenizer(), model
+
+    # 第 1 步全错（零方差，应跳过更新但完整记账 rollout 成本）；第 2 步混合组（执行 2 次迭代更新）。
+    call_counter = {"n": 0}
+
+    # 读取前 4 道真实训练题的参考答案，确保第 2 步混合组 100% 产生 1 对 1 错。
+    from algos.sft_data import load_training_split
+    from eval.gsm8k import load_evaluation_config
+    from rewards.verifier import extract_reference_answer
+
+    eval_cfg = load_evaluation_config(config.evaluation_config)
+    _, train_rows = load_training_split(eval_cfg.data_manifest)
+    answers_by_prefix = {
+        row["question"][:40]: extract_reference_answer(row["answer"])
+        for row in train_rows[:4]
+    }
+
+    def _smart_rollout(
+        _tok: Any, _model: Any, prompts: list[str], cfg: Any, _device: torch.device
+    ) -> list[list[dict[str, Any]]]:
+        call_counter["n"] += 1
+        step_id = call_counter["n"]
+        groups: list[list[dict[str, Any]]] = []
+        for prompt in prompts:
+            ref_ans = next(
+                ans for prefix, ans in answers_by_prefix.items() if prefix in prompt
+            )
+            if step_id == 1:
+                texts = ["\\boxed{-999999}"] * cfg.group_size
+            else:
+                texts = [f"\\boxed{{{ref_ans}}}", "\\boxed{-999999}"]
+            groups.append(
+                [
+                    {
+                        "generated_text": txt,
+                        "truncated": False,
+                        "completion_token_ids": [5, 6, 7, 1],
+                    }
+                    for txt in texts
+                ]
+            )
+        return groups
+
+    summary = run_grpo(
+        config,
+        tmp_path / "grpo_out",
+        limit=4,
+        max_steps=2,
+        model_loader=_tiny_loader,
+        rollout_fn=_smart_rollout,
+    )
+    assert summary["status"] == "completed"
+    assert summary["rollout_steps_completed"] == 2
+    assert summary["skipped_zero_variance_steps"] == 1
+    assert summary["optimizer_steps"] == 2  # 仅第 2 步执行 2 次策略迭代
+    assert summary["rollout_generations_total"] == 8
+    assert summary["rollout_tokens_total"] == 32
+    assert summary["zero_variance_rollout_tokens_total"] == 16  # 零方差成本完整入账
+
+    metrics_lines = [
+        json.loads(line)
+        for line in (Path(summary["run_directory"]) / "metrics.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert len(metrics_lines) == 2
+    assert metrics_lines[0]["train/skipped_zero_variance_step"] == 1
+    assert metrics_lines[1]["train/skipped_zero_variance_step"] == 0
+    assert metrics_lines[1]["train/reward_mean"] == 0.5
+    assert "train/policy_entropy" in metrics_lines[1]
+
+    # Checkpoint 血统与 SHA-256 校验必须通过
+    ckpt_manifest = (
+        Path(summary["run_directory"]) / summary["final_checkpoint"] / "checkpoint.json"
+    )
+    verified = read_checkpoint(
+        ckpt_manifest, PROJECT_ROOT / "data" / "initial_model.json"
+    )
+    assert verified["algorithm"] == "GRPO"
+    assert verified["optimizer_step"] == 2
