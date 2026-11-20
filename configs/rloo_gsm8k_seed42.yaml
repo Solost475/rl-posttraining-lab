@@ -1,4 +1,4 @@
-# E1 RLOO：留一法无偏基线（不除以组内标准差），与 GRPO 同采样预算与同种子对照。
+# E1 RLOO：留一法无偏基线（不除以组内标准差），与正式 GRPO 同采样预算（925 轮 / 3,700 题）与同种子对照。
 evaluation_config: eval_gsm8k.yaml
 tracking_config: forge.yaml
 stage: E1
@@ -7,7 +7,7 @@ training_seed: 42
 
 prompts_per_step: 4
 group_size: 8
-rollout_steps: 150
+rollout_steps: 925
 max_new_tokens: 512
 temperature: 1.0
 top_p: 1.0
@@ -22,7 +22,7 @@ clip_eps: 0.2
 kl_beta: 0.02
 num_iterations: 2
 
-learning_rate: 0.000002
+learning_rate: 0.000001
 max_sequence_length: 1024
 weight_decay: 0.01
 max_grad_norm: 1.0
@@ -30,14 +30,14 @@ warmup_ratio: 0.05
 gradient_checkpointing: true
 optimizer_foreach: false
 ref_model_offload_to_cpu: true
-checkpoint_every_steps: 50
+checkpoint_every_steps: 150
 upload_checkpoint_weights: false
 
 monitoring:
   evaluate_on_start: true
-  validation_every_steps: 50
+  validation_every_steps: 100
   validation_limit: null
-  generation_every_steps: 50
+  generation_every_steps: 100
   generation_examples: 4
   diagnostics_every_steps: 20
   entropy_tokens_per_batch: 8

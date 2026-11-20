@@ -3,6 +3,7 @@ id: gllenwu6
 name: E1-GRPO-eval-gsm8k-val500-ts42-es42
 stage: E1
 algorithm: GRPO
+display_label: GRPO-150
 job_type: eval
 evaluation_scope: validation
 provisional: false

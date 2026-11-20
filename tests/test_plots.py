@@ -54,15 +54,28 @@ def _make_record(tmp_path: Path, name: str, outcomes: list[str]) -> EvaluationRe
 def test_sort_registered_runs_follows_pipeline_order(tmp_path: Path) -> None:
     rec = _make_record(tmp_path, "r", ["correct", "incorrect"])
     entries = [
+        ({"id": "7", "algorithm": "GRPO", "display_label": "GRPO"}, rec),
         ({"id": "4", "algorithm": "DPO"}, rec),
+        ({"id": "6", "algorithm": "GRPO", "display_label": "GRPO-150"}, rec),
         ({"id": "2", "algorithm": "RSFT"}, rec),
         ({"id": "5", "algorithm": "CustomAlgo"}, rec),
         ({"id": "1", "algorithm": "Initial"}, rec),
         ({"id": "3", "algorithm": "RSFT-Matched"}, rec),
         ({"id": "0", "algorithm": "SFT"}, rec),
     ]
-    ordered = [e["algorithm"] for e, _ in sort_registered_runs(entries)]
-    assert ordered == ["Initial", "SFT", "RSFT", "RSFT-Matched", "DPO", "CustomAlgo"]
+    ordered = [
+        e.get("display_label", e["algorithm"]) for e, _ in sort_registered_runs(entries)
+    ]
+    assert ordered == [
+        "Initial",
+        "SFT",
+        "RSFT",
+        "RSFT-Matched",
+        "DPO",
+        "GRPO-150",
+        "GRPO",
+        "CustomAlgo",
+    ]
 
 
 def test_compute_difficulty_breakdown_and_mismatch_error(tmp_path: Path) -> None:
@@ -132,6 +145,8 @@ def test_generate_report_plots_creates_all_five_pngs(tmp_path: Path) -> None:
     grpo_rows = [
         {
             "train/rollout_step": step,
+            "train/optimizer_step": step * 2,
+            "cost/rollout_generations": step * 32,
             "train/reward_mean": 0.4 + 0.02 * step,
             "train/kl_mean": 0.005 * step,
             "train/policy_entropy": 0.30 - 0.005 * step,

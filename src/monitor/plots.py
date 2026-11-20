@@ -28,7 +28,9 @@ METHOD_ORDER = (
     "RSFT",
     "RSFT-Matched",
     "DPO",
+    "GRPO-150",
     "GRPO",
+    "Dr.GRPO",
     "RLOO",
     "PPO",
 )
@@ -39,7 +41,9 @@ METHOD_COLORS: dict[str, str] = {
     "RSFT": "#DD8452",
     "RSFT-Matched": "#937860",
     "DPO": "#55A868",
+    "GRPO-150": "#B8AFD6",
     "GRPO": "#8172B3",
+    "Dr.GRPO": "#6B5B95",
     "RLOO": "#64B5CD",
     "PPO": "#CCB974",
 }
@@ -60,19 +64,29 @@ DIFFICULTY_LABELS = {
 }
 
 
+def _display_label(entry: dict[str, Any]) -> str:
+    """图表标签优先使用显式 display_label，避免同算法不同预算的多次运行重名。"""
+    label = entry.get("display_label")
+    return str(label) if label else str(entry["algorithm"])
+
+
 def sort_registered_runs(
     entries: Sequence[tuple[dict[str, Any], EvaluationRecord]],
 ) -> list[tuple[dict[str, Any], EvaluationRecord]]:
     """按后训练演进顺序排列已登记评测，未列出的算法按名称附后。"""
     order_index = {name: idx for idx, name in enumerate(METHOD_ORDER)}
-    return sorted(
-        entries,
-        key=lambda item: (
-            order_index.get(str(item[0]["algorithm"]), len(METHOD_ORDER)),
-            str(item[0]["algorithm"]),
-            str(item[0]["id"]),
-        ),
-    )
+
+    def _order_key(
+        item: tuple[dict[str, Any], EvaluationRecord],
+    ) -> tuple[int, str, str]:
+        entry = item[0]
+        label = _display_label(entry)
+        rank = order_index.get(
+            label, order_index.get(str(entry["algorithm"]), len(METHOD_ORDER))
+        )
+        return (rank, label, str(entry["id"]))
+
+    return sorted(entries, key=_order_key)
 
 
 def _method_color(algorithm: str, fallback_index: int) -> str:
@@ -150,7 +164,7 @@ def plot_overall_accuracy(
     """图 1：同协议贪心准确率总览（含 95% Wilson 置信区间与 Pass@8 上限参考线）。"""
     _apply_clean_style()
     ordered = sort_registered_runs(entries)
-    labels = [str(entry["algorithm"]) for entry, _ in ordered]
+    labels = [_display_label(entry) for entry, _ in ordered]
     accuracies = [100.0 * rec.statistics["greedy_accuracy"] for _, rec in ordered]
     colors = [_method_color(label, idx) for idx, label in enumerate(labels)]
 
@@ -220,13 +234,20 @@ def plot_overall_accuracy(
             delta_text = f"\n({delta:+.1f} pp)"
         ax.text(
             bar.get_x() + bar.get_width() / 2.0,
-            top + 1.4,
+            top + 0.8,
             f"{acc:.1f}%{delta_text}",
             ha="center",
             va="bottom",
-            fontsize=9.5,
+            fontsize=9.0,
             fontweight="bold",
             color="#222222",
+            bbox={
+                "boxstyle": "round,pad=0.14",
+                "facecolor": "white",
+                "edgecolor": "none",
+                "alpha": 0.78,
+            },
+            zorder=4,
         )
 
     ax.set_xticks(x)
@@ -267,7 +288,7 @@ def plot_difficulty_stratification(
     _apply_clean_style()
     ordered = sort_registered_runs(entries)
     breakdowns = [
-        (str(entry["algorithm"]), compute_difficulty_breakdown(record, difficulty_map))
+        (_display_label(entry), compute_difficulty_breakdown(record, difficulty_map))
         for entry, record in ordered
     ]
 
@@ -340,7 +361,7 @@ def plot_outcomes_and_length(
     """图 3：双联诊断图（左：互斥结果占比堆叠柱；右：回答均长与 P95 长度对比）。"""
     _apply_clean_style()
     ordered = sort_registered_runs(entries)
-    labels = [str(entry["algorithm"]) for entry, _ in ordered]
+    labels = [_display_label(entry) for entry, _ in ordered]
     x = np.arange(len(labels))
 
     fig, (ax_left, ax_right) = plt.subplots(
@@ -742,15 +763,16 @@ def plot_grpo_training_dynamics(
     metrics_jsonl: Path,
     output_path: Path,
     *,
-    smooth_window: int = 15,
+    smooth_window: int | None = None,
 ) -> Path:
-    """图 6：GRPO 在线 RL 训练动态（左：在线采样奖励与格式/截断率；右：Schulman k3 KL 与策略熵）。"""
+    """图 6：GRPO 在线 RL 训练动态（左：在线采样奖励与回答长度；右：Schulman k3 KL 与策略熵）。"""
     _apply_clean_style()
     steps: list[int] = []
     rewards: list[float] = []
     kls: list[float] = []
     entropies: list[float] = []
     lengths: list[float] = []
+    last_row: dict[str, Any] = {}
 
     with metrics_jsonl.open(encoding="utf-8") as stream:
         for line in stream:
@@ -759,6 +781,7 @@ def plot_grpo_training_dynamics(
             row = json.loads(line)
             if "train/rollout_step" not in row or "train/reward_mean" not in row:
                 continue
+            last_row = row
             steps.append(int(row["train/rollout_step"]))
             rewards.append(100.0 * float(row["train/reward_mean"]))
             kls.append(float(row.get("train/kl_mean", 0.0)))
@@ -768,18 +791,24 @@ def plot_grpo_training_dynamics(
     if not steps:
         raise ValueError(f"No GRPO training step records found in {metrics_jsonl}")
 
+    effective_window = (
+        smooth_window
+        if smooth_window is not None
+        else max(15, min(35, len(steps) // 25))
+    )
+
     fig, (ax_left, ax_right) = plt.subplots(1, 2, figsize=(12.2, 4.7), dpi=200)
 
     # 左图：在线采样奖励（%）与平均回答长度（tokens）
-    rew_ma = _moving_average(rewards, smooth_window)
-    len_ma = _moving_average(lengths, smooth_window)
-    ax_left.plot(steps, rewards, color="#8172B3", alpha=0.20, linewidth=0.9)
+    rew_ma = _moving_average(rewards, effective_window)
+    len_ma = _moving_average(lengths, effective_window)
+    ax_left.plot(steps, rewards, color="#8172B3", alpha=0.16, linewidth=0.8)
     l1 = ax_left.plot(
         steps,
         rew_ma,
         color="#8172B3",
         linewidth=2.3,
-        label=f"Online Reward % (MA-{smooth_window})",
+        label=f"Online Reward % (MA-{effective_window})",
     )
     ax_left.set_xlabel("Rollout Step (4 prompts × 8 rollouts / step)", fontsize=10.2)
     ax_left.set_ylabel("Online Sample Reward (%)", fontsize=10.5, color="#8172B3")
@@ -798,7 +827,7 @@ def plot_grpo_training_dynamics(
         color="#DD8452",
         linewidth=2.0,
         linestyle="--",
-        label=f"Mean Response Tokens (MA-{smooth_window})",
+        label=f"Mean Response Tokens (MA-{effective_window})",
     )
     ax_len.set_ylabel("Mean Response Length (tokens)", fontsize=10.5, color="#DD8452")
     ax_len.tick_params(axis="y", labelcolor="#DD8452")
@@ -814,14 +843,14 @@ def plot_grpo_training_dynamics(
     )
 
     # 右图：Schulman k3 KL 散度与策略熵（nats）
-    kl_ma = _moving_average(kls, smooth_window)
-    ent_ma = _moving_average(entropies, smooth_window)
+    kl_ma = _moving_average(kls, effective_window)
+    ent_ma = _moving_average(entropies, effective_window)
     r1 = ax_right.plot(
         steps,
         kl_ma,
         color="#C44E52",
         linewidth=2.2,
-        label=f"Schulman k3 KL (MA-{smooth_window})",
+        label=f"Schulman k3 KL (MA-{effective_window})",
     )
     ax_right.set_xlabel("Rollout Step", fontsize=10.2)
     ax_right.set_ylabel("Per-Token KL (nats)", fontsize=10.5, color="#C44E52")
@@ -839,7 +868,7 @@ def plot_grpo_training_dynamics(
         color="#4C72B0",
         linewidth=2.1,
         linestyle="--",
-        label=f"Policy Entropy (MA-{smooth_window})",
+        label=f"Policy Entropy (MA-{effective_window})",
     )
     ax_ent.set_ylabel("Response Token Entropy (nats)", fontsize=10.5, color="#4C72B0")
     ax_ent.tick_params(axis="y", labelcolor="#4C72B0")
@@ -848,14 +877,22 @@ def plot_grpo_training_dynamics(
     ax_right.legend(
         lines_r,
         [ln.get_label() for ln in lines_r],
-        loc="center right",
+        loc="lower right",
         frameon=True,
         framealpha=0.92,
         fontsize=8.6,
     )
 
+    total_steps = steps[-1]
+    total_gens = last_row.get("cost/rollout_generations")
+    total_opt_steps = last_row.get("train/optimizer_step")
+    subtitle_parts = [f"{total_steps:,} Rollout Steps"]
+    if isinstance(total_gens, (int, float)) and total_gens > 0:
+        subtitle_parts.append(f"{int(total_gens):,} Generations")
+    if isinstance(total_opt_steps, (int, float)) and total_opt_steps > 0:
+        subtitle_parts.append(f"{int(total_opt_steps):,} Opt Steps")
     fig.suptitle(
-        "E1 GRPO Online RL Dynamics (150 Rollout Steps = 4,800 Generations, 300 Opt Steps)",
+        f"E1 GRPO Online RL Dynamics ({', '.join(subtitle_parts)})",
         fontsize=12.2,
         fontweight="bold",
         y=0.98,

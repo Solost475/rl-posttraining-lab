@@ -1,6 +1,6 @@
 # 项目进度
 
-更新日期：2026-11-19（Asia/Shanghai）
+更新日期：2026-11-20（Asia/Shanghai）
 
 目标：在单张 RTX 5070 Ti 上，完成数学推理模型后训练方法比较。以《单卡数学推理后训练方法比较：项目计划书》为规划依据，最新完善版（v2，2026-11-18）见 [PROJECT_PLAN.md](PROJECT_PLAN.md)。
 
@@ -31,7 +31,7 @@
 
 ## 当前任务与阶段
 
-当前任务：**第 4 站 E1 GRPO 在线 RL 已全部完成、同步 Forge、重绘全部 6 张六方法高清 PNG 并更新 P0 学习笔记！仅用 600 道唯一训练题与 1.36M 在线生成 token（不到离线采样池的 1/6），T=1.0 在线采样奖励由 41.2% 飙升至 62.4%，冻结 500 题贪心验证达 63.2%（超 Initial +1.4 pp、超 RSFT +2.4 pp、超 RSFT-Matched +3.6 pp），并亲眼复现了标准 GRPO `1/|o_i|` 长度偏差（正确回答压短 15 tok 而 P95 拉至 494.2、截断增至 20 题）。下一步可选 E3 Dr.GRPO / RLOO 消融检验消除长度偏差，或直接推进第 5 站 PPO（Value Head + GAE）。最终 test 封存。**
+当前任务：**第 4 站等生成预算正式 E1 GRPO（`925` 轮 / `3,700` 题 / `8.84M` 在线 token ≈ 离线共享采样池 `8.52M`）验收圆满通过并刷新全链路新高！冻结 500 题贪心验证一举跃升至 `69.4%`（347/500，较 Initial `+7.60 pp` [McNemar `p=0.00109`]、较同预算 DPO `66.0%` 再胜 `+3.40 pp`、较前期 150 轮试跑 `63.2%` 涨 `+6.20 pp` [`p=0.00752`]），Hard 难题飙升至 `45.70%`（`+14.93 pp` vs Initial [`p=0.00022`]、`+7.24 pp` vs DPO），Easy 完全守住 `96.72%`，格式/解析失败双归零且截断降至全非 SFT 最低的 8 题！已完成全部阶段笔记、Forge 同步、6 张高清 PNG 重绘与 P0 学习笔记更新。下一步可在同一 925 轮统一预算下推进 E3 Dr.GRPO / RLOO 消融或第 5 站 PPO（Value Head + GAE）。最终 test 封存。**
 
 | 部分 | 状态 | 验收依据或待完成事项 |
 | --- | --- | --- |
@@ -49,8 +49,8 @@
 | E1 共享离线采样池与 RSFT 训练验证 | 已完成（单seed配置） | 6,973×4 采样池（8.52M token）与 5,346 题 RSFT（669 步）完成；验证贪心 60.8%（较同超参 SFT +12.2 pp，Easy 回升 +18.85 pp，格式失败归零） |
 | E1 DPO 训练、监控与同协议验证 | 已完成（单seed配置） | 复用 3,697 混合组对（`beta=0.1, lr=5e-7, 463步`），验证贪心 **66.0%**（超 Initial **+4.2 pp**、超 RSFT **+5.2 pp**，Hard 难题 **+7.69 pp**，无长度膨胀） |
 | E2 RSFT-Matched 同题池严格对照 | 已完成（单seed配置） | 同 3,697 混合题、同 `chosen`（1,089,194 tok）、同 463 步，验证贪心 **59.6%**（298/500）；同题池下 DPO 净胜 **`+6.40 pp`**（McNemar `p=0.00516`，Hard `+10.41 pp`） |
-| E1 GRPO 在线 RL 训练与同协议验证 | 已完成（单seed配置） | 150 rollout steps（600 题 × 8 = 4,800 在线生成 / 1.36M tok / 300 更新步），T=1.0 在线奖励升至 62.4%，验证贪心 **63.2%**（+1.4 pp vs Initial），并实测复现 H5 `1/|o_i|` 长度剪刀差 |
-| E1–E6 方法比较、消融与最终报告 | 进行中（6 方法已完成） | 已有 Initial / SFT / RSFT / RSFT-Matched / DPO / GRPO 六方法同协议对比与 6 张高清 PNG；下一步可选 E3 Dr.GRPO / RLOO 消融或第 5 站 PPO（Value Head + GAE） |
+| E1 GRPO 在线 RL 训练与同协议验证 | 已完成（925 轮等预算正式版 + 150 轮试跑） | 等生成预算 925 轮正式版（3,700 题 / 8.84M tok / 1,850 步）达 **`69.4%`**（+7.60 pp vs Initial, `p=0.0011`；+3.40 pp 反超 DPO；Hard 45.70% 暴涨 +14.93 pp；0 格式/解析失败、截断降至 8）；150 轮试跑 63.2% 保留作预算对照 |
+| E1–E6 方法比较、消融与最终报告 | 进行中（6 主线方法已完成等预算对比） | 已有 Initial / SFT / RSFT / RSFT-Matched / DPO / GRPO-150 / GRPO（925 轮）同协议对比与 6 张高清 PNG；下一步以同 925 轮统一预算推进 E3 Dr.GRPO / RLOO 消融或第 5 站 PPO（Value Head + GAE） |
 
 ## 已完成记录
 
@@ -688,13 +688,39 @@ GPU 检查实际使用：
   - **实测复现 Dr.GRPO（H5）`1/|o_i|` 长度剪刀差**：正确回答均长压短至 `251.15 tok`（Initial `266.23`、DPO `266.57`），而错误回答均长 `309.56 tok`（差值 `58.4 tok` 为六方法最大）、P95 拉长至 `494.2 tok`（DPO `454.1`）、截断升至六方法最高的 `20` 题（Initial `15`、DPO `14`），格式失败归零（`0/500`）。
 - 已写入阶段笔记 [1ywve116.yaml](reports/notes/1ywve116.yaml) 与 [gllenwu6.yaml](reports/notes/gllenwu6.yaml) 并同步 Forge（含 `final_eval` 汇总回写 `1ywve116`）；重跑 `scripts/make_report.py` 生成六方法 `experiments.csv` 与 6 张 200-DPI 高清 PNG；按 P0 优先级同步更新 [learning_notes.md](reports/notes/learning_notes.md)（升级六方法总表/分层表/成本账本、新增 E1 GRPO 章节与 Mermaid 图 6、4 条工程硬细节及面试题 26–27）与 [PROJECT_PLAN.md](PROJECT_PLAN.md)。全套离线测试 **430 passed、4 skipped**，Ruff 检查与格式通过。未解决阻塞项：无。
 
+### 2026-11-20：重写 GRPO 学习笔记，并按严格等生成预算口径启动 925 轮正式 E1 GRPO
+
+- **学习笔记统一与可读性重写**：响应用户反馈，按前文 DPO / RSFT / RSFT-Matched 统一风格重写 [reports/notes/learning_notes.md](reports/notes/learning_notes.md) 的 E1 GRPO 章节：补齐“为什么从 DPO 走到 GRPO & 怎么工作”通俗引入、用 150 轮分段动态纯 Markdown 表替换突兀跳号的 Mermaid 图 6、补齐 500 题验证现象三栏解读表与具体数字示例拆解 Dr.GRPO 长度偏差，并将 4 条工程细节改为清晰问答体例。
+- **按严格实验对比逻辑放开 GRPO 预算（`925` 轮 / `3,700` 题 / `~8.4M` 生成 token）**：
+  - 用户明确指出：不限制单卡运行时间，优先保证各方法之间的严格实验可比性；150 轮（600 题 / 1.36M token）仅验证链路与长度偏差，不足以与 3,697 题 / 8.52M 采样池的 DPO 做正面主对比。
+  - 更新 [configs/grpo_gsm8k_seed42.yaml](configs/grpo_gsm8k_seed42.yaml) 与 [configs/rloo_gsm8k_seed42.yaml](configs/rloo_gsm8k_seed42.yaml) 同步建立统一在线 RL 标准预算：`rollout_steps = 925`、`prompts_per_step = 4`、`group_size = 8`、`num_iterations = 2`（`3,700` 道未筛选随机训练题、`29,600` 条在线生成 ≈ `8.2M–8.5M` token、`1,850` 个优化器步，`lr = 1e-6`, `kl_beta = 0.02`, `clip_eps = 0.2`, `checkpoint_every_steps = 150`, `validation/generation_every_steps = 100`）。不提前按离线池预筛混合组，避免数据泄漏并保留在线 RL 攻克全错难题的能力。
+  - 启动前检查全部通过：`ruff check .`、`ruff format --check .`、`pytest tests/test_grpo.py`（11 passed）、`train_grpo.py --dry-run` 均通过；确认 `1ywve116` 历史运行无显存/内存泄漏、Forge 重复 `training.json` 修复已合入、磁盘剩余 `791 GiB`、GPU 空闲显存 `12.7 GiB`。
+- **已启动正式运行（后台执行中）**：[E1-GRPO-train-gsm8k-online-s925x4x8-ts42](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/i6wum5gg)（ID `i6wum5gg`，本地目录 `outputs/grpo/grpo-train-820ehmnd`，开启 `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`），已正常完成 290/290 权重加载并进入运行；训练完成后将自动执行完整 500 题同协议贪心评测并回写 Forge。历史 150 轮试跑 `1ywve116`（63.2%）保持原样不覆盖。未解决阻塞项：无。
+
+### 2026-11-20：925 轮等生成预算正式 E1 GRPO 验收通过（69.4% 刷新全链路新高，Hard 暴涨 +14.9 pp）
+
+- **训练 Run 完成**：[E1-GRPO-train-gsm8k-online-s925x4x8-ts42](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/i6wum5gg)（ID `i6wum5gg`，本地 `outputs/grpo/grpo-train-820ehmnd`，`exit code = 0`）：
+  - 完成全部 `925` rollout steps（`3,700` 道未筛选唯一训练题 × `8` = `29,600` 条在线生成、**`8,843,115` 生成 token**，与离线共享采样池 `8,521,186` token 严格 1:1 等预算；零方差组消耗 `2,945,690` token = `33.3%` 完整入账）与 `1,850` 连续优化器步（`lr=1e-6, kl_beta=0.02, clip_eps=0.2, num_iterations=2`）。
+  - 计算耗时 `20,472.3s`（5.69 小时：rollout `10,899.6s` + old/ref `2,035.9s` + policy_update `7,536.8s`），端到端 `20,864.3s`（5.80 小时）；全程峰值显存 **`10.31 GiB` allocated / `10.71 GiB` reserved**（`0` 次非有限 loss/梯度事件），`7` 个 checkpoint（`step-000300` 至 `step-001850`）全部落盘并通过校验。
+  - 在线 `T=1.0` 奖励跨 6 段稳步攀升 `52.52% → 56.38% → 59.21% → 59.52% → 57.75% → 61.66%`；全对组升至 `26.1%`，格式失败率压至 `0.02%`，Schulman k3 KL 受控于 `0.038–0.050`，策略熵稳在 `0.22–0.27 nats` 无塌缩。
+- **自动 500 题同协议验证评测 Run 完成**：[E1-GRPO-eval-gsm8k-val500-ts42-es42](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/h4q6xteu)（ID `h4q6xteu`，本地 `outputs/grpo/evaluation/gsm8k-validation-w03dzp4a`，登记文件 [reports/runs/h4q6xteu.yaml](reports/runs/h4q6xteu.yaml)）：
+  - 正确 **`347/500 = 69.4%`**（95% Wilson CI `[65.2%, 73.3%]`），`format_failure = 0`、`parse_failure = 0`、`truncated = 8`（非 SFT 全部方法最低！），总均长 `287.9 tok`、`P95 = 453.0 tok`。
+  - **全部配对检验（`comparable=true`，精确双侧 McNemar）**：
+    - vs Initial（`61.8%`）：**`+7.60 pp`**（84↑ / 46↓，**`p = 0.00109`**）；
+    - vs DPO（`66.0%`，同 3,700 vs 3,697 题、同 ~8.5M 生成预算）：**`+3.40 pp`**（70↑ / 53↓，`p = 0.149`）；
+    - vs GRPO-150 试跑（`63.2%`，600 题）：**`+6.20 pp`**（79↑ / 48↓，**`p = 0.00752 < 0.01`**）；
+    - vs RSFT（`60.8%`）：**`+8.60 pp`**（85↑ / 42↓，**`p = 0.00017`**）；
+    - vs RSFT-Matched（`59.6%`）：**`+9.80 pp`**（85↑ / 36↓，**`p = 9.8e-6`**）；
+    - vs SFT（`48.6%`）：**`+20.80 pp`**（137↑ / 33↓，**`p = 2.9e-16`**）。
+  - **固定难度分层爆发**：Easy **`96.72%`**（118/122，完全恢复基模水平）、Medium **`81.53%`**（128/157，+3.18 pp）、**Hard `45.70%`**（101/221，较 Initial **+14.93 pp** [`55↑/22↓, p=0.00022`]、较 RSFT-Matched **+17.65 pp** [`p=5.3e-6`]、较 DPO **+7.24 pp** [`46↑/30↓, p=0.085`]）。
+  - **H5 长度偏差的精妙新观测**：温和学习率 `1e-6` + 925 轮长程训练稳住了正确回答长度（`268.6 tok` vs Initial `266.2` / DPO `266.6`）并把截断压至 `8` 题，但**错误回答均长仍上升至 `321.7 tok`**（错−对差 `+53.1 tok`，仍明显大于 DPO 的 `+32.3 tok` / 错解 `298.9 tok`），为同 925 轮预算的 E3 Dr.GRPO 消融留下极其清晰的对照指标。
+- **报表、图表与 P0 笔记闭环**：扩展 [src/monitor/plots.py](src/monitor/plots.py) 支持 `display_label` 区分同算法不同预算运行（`GRPO-150` vs `GRPO`）及动态读取 GRPO 训练动态标题/平滑窗口；写入阶段笔记 [i6wum5gg.yaml](reports/notes/i6wum5gg.yaml) 与 [h4q6xteu.yaml](reports/notes/h4q6xteu.yaml) 并同步 Forge；重跑 `scripts/make_report.py` 生成 7 条记录 `experiments.csv` 与 6 张 200-DPI 高清 PNG；同步更新 [PROJECT_PLAN.md](PROJECT_PLAN.md) 与 P0 级 [learning_notes.md](reports/notes/learning_notes.md)。离线检查、Ruff、全套 CPU 回归测试与 `git diff --check` 验收见下文。
+
 ## 当前任务的操作与验收
 
-**下一步（第 4 站）：E1 GRPO / RLOO（无 Critic 在线 RL）**（可选先用已备好的 `configs/rsft_matched_gsm8k_seed42.yaml` 补跑 E2 `RSFT-Matched` 严格剥离负样本贡献）。
+**下一步可选主线（保持统一 `925` 轮 / `3,700` 题 × `G=8` ≈ `8.5M` token 在线预算）：**
+1. **E3 消融（Dr.GRPO / RLOO）**：同预算切 `use_std_norm=False, length_norm=constant`（Dr.GRPO）或跑 [configs/rloo_gsm8k_seed42.yaml](configs/rloo_gsm8k_seed42.yaml)（RLOO），直接检验能否消除 `321.7 tok` 错解偏长漂移并在 `69.4%` 上再突破。
+2. **第 5 站 E4-PPO（Value Head + 逐 token GAE）**：从零实现 Critic Value Head、GAE（$\gamma=1, \lambda=0.95$）与 PPO 在线训练循环，与 `69.4%` GRPO 做同预算实测对比（显存、耗时、Critic 解释方差、验证准确率，检验 H8）。
+3. **补充 GRPO-925 的 500×8 温度采样 `Pass@k` 评测**：直接检验 GRPO `69.4%` 究竟是纯分布锐化还是同时抬高了 `Pass@8` 上限（对照 Initial `81.4%`）。
 
-1. **核心模块实现（带读模式）**：
-   - 组内优势计算模块（支持统一 YAML 开关：`advantage_mode`=`group_mean`（GRPO）/ `leave_one_out`（RLOO）、`use_std_norm`、`length_norm`=`per_sequence`/`constant`（Dr.GRPO）、`update_signs`、`filter_zero_variance`），显式处理全对/全错零方差组防除零。
-   - 在线 Rollout → 规则验证器打分 → 逐 token `old_logprobs` & `ref_logprobs` → PPO-Clip 代理损失 + Schulman k3 逐 token KL 惩罚训练主循环，并与小规模参考公式做数值对齐测试。
-2. **先做 16 题小集过拟合预检**（验收训练奖励趋近 1、梯度有限、无显存溢出），再启动正式在线 GRPO 训练与完整 500 题同协议验证评测（看在线 RL 能否在 `DPO 66.0%` 基础上继续向 `Pass@8 = 81.4%` 突破！）。
-
-**验收：** GRPO/RLOO 优势、token mask、clip、k3 KL 及各消融开关单元测试与参考数值对齐全部通过；16 题过拟合检查通过；正式训练与 500 题验证集评测同步 Forge 并更新 `PROGRESS.md` 与 `learning_notes.md`。
+**验收条件：** 任选上述主线按“带读模式 + CPU 单元测试先行 → GPU 实测 → 登记与 P0 笔记/图表闭环 → Git 推送”推进；最终 test 集继续保持封存。
