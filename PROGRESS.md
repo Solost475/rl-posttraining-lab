@@ -1,6 +1,6 @@
 # 项目进度
 
-更新日期：2026-11-20（Asia/Shanghai）
+更新日期：2026-11-21（Asia/Shanghai）
 
 目标：在单张 RTX 5070 Ti 上，完成数学推理模型后训练方法比较。以《单卡数学推理后训练方法比较：项目计划书》为规划依据，最新完善版（v2，2026-11-18）见 [PROJECT_PLAN.md](PROJECT_PLAN.md)。
 
@@ -31,7 +31,7 @@
 
 ## 当前任务与阶段
 
-当前任务：**第 4 站等生成预算正式 E1 GRPO（`925` 轮 / `3,700` 题 / `8.84M` 在线 token ≈ 离线共享采样池 `8.52M`）验收圆满通过并刷新全链路新高！冻结 500 题贪心验证一举跃升至 `69.4%`（347/500，较 Initial `+7.60 pp` [McNemar `p=0.00109`]、较同预算 DPO `66.0%` 再胜 `+3.40 pp`、较前期 150 轮试跑 `63.2%` 涨 `+6.20 pp` [`p=0.00752`]），Hard 难题飙升至 `45.70%`（`+14.93 pp` vs Initial [`p=0.00022`]、`+7.24 pp` vs DPO），Easy 完全守住 `96.72%`，格式/解析失败双归零且截断降至全非 SFT 最低的 8 题！已完成全部阶段笔记、Forge 同步、6 张高清 PNG 重绘与 P0 学习笔记更新。下一步可在同一 925 轮统一预算下推进 E3 Dr.GRPO / RLOO 消融或第 5 站 PPO（Value Head + GAE）。最终 test 封存。**
+当前任务：**按用户指示按 `1 → 2 → 3` 严格全量预算（925 轮 / 3,700 题 × G=8 ≈ 8.5M tok，绝不缩水）顺序推进！第 1 步 `GRPO-925` 完整 `500×8` 采样 `Pass@k` 评测（Forge `v3iwjzhk`）已验收通过：`Pass@1` 由 `41.18%` 飙升至 `61.10%`（+19.92 pp），`Pass@4` 达 `82.30%` 反超 Initial `Pass@8`，且 `Pass@8` 显著抬升至 `88.20%`（+6.80 pp, McNemar `p=5.85e-5`，Hard `Pass@8 +16.29 pp`，格式失败降至 0.13%）。第 2 步 `E3 Dr.GRPO`（925 轮 / 3,700 题，Forge `12v2e9bw`，本地 `outputs/dr_grpo/dr_grpo-train-0qvpj6a9`）已在 GPU 全速运行中（补入 `optimizer.step()` 后立即 `zero_grad(set_to_none=True)` 进一步压低约 2 GiB 显存峰值）；第 3 步 PPO（Value Head + GAE）代码与 436 项 CPU 单元测试已提前就绪（提交 `e322a91`），待 Dr.GRPO → RLOO 完成后依次无缝接力。最终 test 封存。**
 
 | 部分 | 状态 | 验收依据或待完成事项 |
 | --- | --- | --- |
@@ -716,11 +716,25 @@ GPU 检查实际使用：
   - **H5 长度偏差的精妙新观测**：温和学习率 `1e-6` + 925 轮长程训练稳住了正确回答长度（`268.6 tok` vs Initial `266.2` / DPO `266.6`）并把截断压至 `8` 题，但**错误回答均长仍上升至 `321.7 tok`**（错−对差 `+53.1 tok`，仍明显大于 DPO 的 `+32.3 tok` / 错解 `298.9 tok`），为同 925 轮预算的 E3 Dr.GRPO 消融留下极其清晰的对照指标。
 - **报表、图表与 P0 笔记闭环**：扩展 [src/monitor/plots.py](src/monitor/plots.py) 支持 `display_label` 区分同算法不同预算运行（`GRPO-150` vs `GRPO`）及动态读取 GRPO 训练动态标题/平滑窗口；写入阶段笔记 [i6wum5gg.yaml](reports/notes/i6wum5gg.yaml) 与 [h4q6xteu.yaml](reports/notes/h4q6xteu.yaml) 并同步 Forge；重跑 `scripts/make_report.py` 生成 7 条记录 `experiments.csv` 与 6 张 200-DPI 高清 PNG；同步更新 [PROJECT_PLAN.md](PROJECT_PLAN.md) 与 P0 级 [learning_notes.md](reports/notes/learning_notes.md)。离线检查、Ruff、全套 CPU 回归测试与 `git diff --check` 验收见下文。
 
+### 2026-11-21：第 1 步 GRPO-925 `500×8` `Pass@k` 验收通过（Pass@1 61.1%、Pass@8 88.2%），第 2 步 Dr.GRPO 925 轮已启动，第 3 步 PPO 代码就绪
+
+- **第 1 步验收完成（`GRPO-925` `500×8` 采样 `Pass@k`）**：[E1-GRPO-eval-gsm8k-val500-n8-ts42-es42](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/v3iwjzhk)（ID `v3iwjzhk`，本地 `outputs/grpo/evaluation/gsm8k-sampling-6vpyec2k`，登记文件 [reports/sampling_runs/v3iwjzhk.yaml](reports/sampling_runs/v3iwjzhk.yaml)）：
+  - 完成 500 题 × 8 次 = 4,000 条生成（`1,184,002` token，耗时 `607.2s ≈ 1,950 tok/s`，峰值 `1.70 / 3.88 GiB`）。
+  - 对比 E0.5 Initial：`Pass@1` `41.18% → 61.10%`（**`+19.92 pp`**）、`Pass@2` `57.28% → 73.56%`、`Pass@4` `70.90% → 82.30%`（4 次已反超 Initial 8 次 `81.40%`）、**`Pass@8` `81.40% → 88.20%`（`+6.80 pp`，52↑/18↓，McNemar `p = 5.85e-5`）**。
+  - 全对组翻 5.15 倍（`5.2% → 26.8%`），全错组降 `36.6%`（`18.6% → 11.8%`），`T=1.0` 格式失败率从 `11.73%` 压到 **`0.125%`（5/4,000）**；Hard 难题层 `Pass@1` 翻 3 倍（`10.35% → 30.77%`）、`Pass@8` 暴涨 `+16.29 pp`（`57.92% → 74.21%`）。
+  - 已写入阶段笔记 [v3iwjzhk.yaml](reports/notes/v3iwjzhk.yaml) 并同步更新 [learning_notes.md](reports/notes/learning_notes.md) 与 [PROJECT_PLAN.md](PROJECT_PLAN.md)。
+- **第 2 & 3 步基础设施提前就绪（已提交推送 `e322a91`）**：
+  - 扩展 `grpo_training.py` 与 `checkpoints.py` 支持 `Dr.GRPO`，新建 925 轮单变量消融配置 [configs/dr_grpo_gsm8k_seed42.yaml](configs/dr_grpo_gsm8k_seed42.yaml) 并对齐 [configs/rloo_gsm8k_seed42.yaml](configs/rloo_gsm8k_seed42.yaml)；
+  - 从零实现共享主干 Value Head + 逐 token GAE（$\gamma=1.0, \lambda=0.95$）+ Clipped Value Loss 的 PPO 模块（[src/algos/ppo.py](src/algos/ppo.py)、[src/algos/ppo_training.py](src/algos/ppo_training.py)、[scripts/train_ppo.py](scripts/train_ppo.py)、[configs/ppo_gsm8k_seed42.yaml](configs/ppo_gsm8k_seed42.yaml)、[tests/test_ppo.py](tests/test_ppo.py)、[tests/integration/test_gpu_ppo.py](tests/integration/test_gpu_ppo.py)），436 passed / 5 skipped 与全部 3 个 `--dry-run` 通过；
+  - 另在 `grpo_training.py` 与 `ppo_training.py` 的 `optimizer.step()` 后立即补入 `optimizer.zero_grad(set_to_none=True)`，及时释放 ~2 GiB 梯度张量以压低 Rollout 与 `ref_model` 搬上 GPU 时的峰值显存。
+- **第 2a 步 `E3 Dr.GRPO` 已启动（后台运行中）**：[E3-Dr.GRPO-train-gsm8k-online-s925x4x8-ts42](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/12v2e9bw)（ID `12v2e9bw`，本地 `outputs/dr_grpo/dr_grpo-train-0qvpj6a9`，严格同 925 轮 / 3,700 题 × 8 / 1,850 步，`use_std_norm=false, length_norm=constant`），完成后自动衔接 500 题贪心验证评测；随后依次运行 `E3 RLOO`（925 轮）与 `E4 PPO`（2 步 GPU 集成自检 → 925 轮正式训练）。
+
 ## 当前任务的操作与验收
 
-**下一步可选主线（保持统一 `925` 轮 / `3,700` 题 × `G=8` ≈ `8.5M` token 在线预算）：**
-1. **E3 消融（Dr.GRPO / RLOO）**：同预算切 `use_std_norm=False, length_norm=constant`（Dr.GRPO）或跑 [configs/rloo_gsm8k_seed42.yaml](configs/rloo_gsm8k_seed42.yaml)（RLOO），直接检验能否消除 `321.7 tok` 错解偏长漂移并在 `69.4%` 上再突破。
-2. **第 5 站 E4-PPO（Value Head + 逐 token GAE）**：从零实现 Critic Value Head、GAE（$\gamma=1, \lambda=0.95$）与 PPO 在线训练循环，与 `69.4%` GRPO 做同预算实测对比（显存、耗时、Critic 解释方差、验证准确率，检验 H8）。
-3. **补充 GRPO-925 的 500×8 温度采样 `Pass@k` 评测**：直接检验 GRPO `69.4%` 究竟是纯分布锐化还是同时抬高了 `Pass@8` 上限（对照 Initial `81.4%`）。
+**当前顺序执行队列（全量 925 轮 / 3,700 题 × G=8 统一预算，绝不缩水）：**
+1. ✅ `GRPO-925` `500×8` `Pass@k` 采样评测（`v3iwjzhk`，`Pass@1 = 61.1%`、`Pass@8 = 88.2%`）已完成。
+2. 🔄 `E3 Dr.GRPO` 925 轮正式训练 + 自动 500 题验证评测（Forge `12v2e9bw`，运行中）。
+3. ⏳ `E3 RLOO` 925 轮正式训练 + 自动 500 题验证评测（待 Dr.GRPO 完成后接力）。
+4. ⏳ `E4 PPO`（Value Head + GAE）2 步 GPU 精度自检 + 925 轮正式训练 + 自动 500 题验证评测（待 RLOO 完成后接力）。
 
-**验收条件：** 任选上述主线按“带读模式 + CPU 单元测试先行 → GPU 实测 → 登记与 P0 笔记/图表闭环 → Git 推送”推进；最终 test 集继续保持封存。
+**验收条件：** 每站完成后均核对 0 非有限事件、完整成本与显存峰值、500 题同协议配对统计、Forge 笔记同步、重绘高清 PNG、更新 `PROGRESS.md` 与 P0 [learning_notes.md](reports/notes/learning_notes.md) 并推送 `origin/main`；最终 test 集继续保持封存。

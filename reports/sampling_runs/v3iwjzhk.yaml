@@ -1,0 +1,117 @@
+schema_version: 1
+id: v3iwjzhk
+name: E1-GRPO-eval-gsm8k-val500-n8-ts42-es42
+stage: E1
+algorithm: GRPO
+job_type: eval
+evaluation_scope: validation_sampling
+provisional: false
+training_seed: 42
+evaluation_seed: 42
+source:
+  summary: outputs/grpo/evaluation/gsm8k-sampling-6vpyec2k/validation_sampling-20261121T024847.326976Z.json
+  groups: outputs/grpo/evaluation/gsm8k-sampling-6vpyec2k/groups.jsonl
+  difficulty_groups: outputs/grpo/evaluation/gsm8k-sampling-6vpyec2k/difficulty_groups.json
+  summary_sha256: bbf5a260aa4eed95a19535b9f2137b672e62fc5b035932bb75482a089b119cb0
+  groups_sha256: 205ef0a91bf2e995a10166ce313c9d7df4d18cac6f6f72f0ddf9dc30276af91a
+  difficulty_groups_sha256: feb5a7b0521f339564c2bd6b29e8080c8a57b62e0d0e5464d5770f7adf469cb7
+model:
+  id: Qwen/Qwen2.5-0.5B-Instruct
+  revision: 0d9cbd96bf00d27b90042351175192d11609cb2f7fc240a0d1839a391f31631f
+evaluation_parameters:
+  seed: 42
+  max_new_tokens: 512
+  prompt_template: '{question}
+
+    Reason step by step and put your final numerical answer in \boxed{}.'
+  absolute_tolerance: 1/1000000
+  do_sample: true
+  num_samples: 8
+  batch_size: 8
+  temperature: 1.0
+  top_p: 1.0
+  top_k: 0
+  k_values:
+  - 1
+  - 2
+  - 4
+  - 8
+sampling_metrics:
+  examples: 500
+  num_samples_per_example: 8
+  total_generations: 4000
+  mean_sample_accuracy: 0.611
+  pass_at_k:
+    '1': 0.611
+    '2': 0.7356428571428572
+    '4': 0.8230285714285714
+    '8': 0.882
+  group_counts:
+    all_correct: 134
+    all_wrong: 59
+    mixed: 307
+  group_fractions:
+    all_correct: 0.268
+    all_wrong: 0.118
+    mixed: 0.614
+  effective_group_count: 307
+  effective_group_fraction: 0.614
+  zero_variance_group_count: 193
+  zero_variance_group_fraction: 0.386
+  positive_coverage_count: 441
+  positive_coverage_fraction: 0.882
+  difficulty_counts:
+    easy: 258
+    medium: 109
+    hard: 133
+  difficulty_fractions:
+    easy: 0.516
+    medium: 0.218
+    hard: 0.266
+  mean_group_reward_std: 0.25533642999390005
+  correct_count_histogram:
+  - correct_count: 0
+    examples: 59
+    fraction: 0.118
+  - correct_count: 1
+    examples: 38
+    fraction: 0.076
+  - correct_count: 2
+    examples: 36
+    fraction: 0.072
+  - correct_count: 3
+    examples: 31
+    fraction: 0.062
+  - correct_count: 4
+    examples: 39
+    fraction: 0.078
+  - correct_count: 5
+    examples: 39
+    fraction: 0.078
+  - correct_count: 6
+    examples: 50
+    fraction: 0.1
+  - correct_count: 7
+    examples: 74
+    fraction: 0.148
+  - correct_count: 8
+    examples: 134
+    fraction: 0.268
+  outcome_counts:
+    correct: 2444
+    incorrect: 1327
+    format_failure: 5
+    parse_failure: 14
+    truncated: 210
+  outcome_fractions:
+    correct: 0.611
+    incorrect: 0.33175
+    format_failure: 0.00125
+    parse_failure: 0.0035
+    truncated: 0.0525
+cost:
+  generated_tokens_total: 1184002
+  generation_seconds_total: 607.1749902510343
+  elapsed_seconds: 613.9773151320114
+forge_url: https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/v3iwjzhk
+notes: ../notes/v3iwjzhk.yaml

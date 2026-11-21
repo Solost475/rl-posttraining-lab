@@ -1,0 +1,28 @@
+stage: E1
+algorithm: GRPO
+job_type: eval
+run_id: v3iwjzhk
+source_training_run_id: i6wum5gg
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在冻结 500 题验证集上以与 E0.5 Initial 完全一致的 500×8 温度采样协议（T=1.0, top_p=1.0, top_k=0）评测 925 轮正式 GRPO（step-001850），直接检验研究问题 2（后训练是纯分布锐化还是同时抬升有限采样 Pass@8 上限）。
+observations:
+- 完成全部 500 题 × 8 次 = 4,000 条温度采样（1,184,002 生成 token，耗时 607.2s ≈ 1,950 tok/s，峰值 allocated 1.70 GiB / reserved 3.88 GiB）。
+- 无偏 Pass@k 全面大幅跃升（对比 E0.5 Initial）：
+  - Pass@1：41.18% → 61.10%（+19.92 pp，T=1.0 随机采样已逼近 Initial 贪心 61.8%）；
+  - Pass@2：57.28% → 73.56%（+16.29 pp）；
+  - Pass@4：70.90% → 82.30%（+11.41 pp，4 次采样反超 Initial 8 次采样 81.40%）；
+  - Pass@8：81.40%（407/500）→ 88.20%（441/500，+6.80 pp；同题配对 52 题从 0/8 解锁至 ≥1/8，仅 18 题反退，精确双侧 McNemar p = 5.85e-5）。
+- 组内结构发生显著质变：全对组（8/8）由 26 题（5.2%）翻 5.15 倍至 134 题（26.8%），全错组（0/8）由 93 题（18.6%）砍至 59 题（11.8%），混合组由 76.2% 降至 61.4%。
+- 采样结局大幅净化：T=1.0 下格式失败由 469/4,000（11.73%）断崖降至 5/4,000（0.125%），截断由 334（8.35%）降至 210（5.25%），解析失败由 52（1.30%）降至 14（0.35%）。
+- 按 E0.5 Initial 固定难度层拆解：
+  - Easy（122 题）：Pass@1 84.84% → 95.18%（+10.35 pp），Pass@8 保持 100.00% → 100.00%；
+  - Medium（157 题）：Pass@1 50.64% → 77.31%（+26.67 pp），Pass@8 100.00% → 98.73%（仅 -1.27 pp）；
+  - Hard（221 题）：Pass@1 10.35% → 30.77%（+20.42 pp，翻 3 倍），Pass@8 57.92% → 74.21%（+16.29 pp）。
+hypotheses_pending_verification:
+- 在有限预算 k=8 下，GRPO-925 不仅完成了极强的分布锐化（Pass@1 +19.92 pp），还把 Pass@8 有效覆盖率显著推高了 +6.80 pp（Hard 层 +16.29 pp，p = 5.85e-5）；其重要贡献来源之一是在 T=1.0 下把 11.73% 格式失败与 8.35% 截断压低至 0.13% 与 5.25%，释放了大量原本被浪费的有效采样名额，并抬高了长链推理概率使其在 k=8 预算内可触达。
+limitations:
+- 单 seed（42）、k ≤ 8 有限采样预算；不能据 k=8 覆盖率上升直接外推为 k → ∞ 渐近知识边界突破。
+next_actions:
+- 将 GRPO-925 Pass@k 对比纳入 learning_notes.md 与 PROGRESS.md，并顺序完成同 925 轮预算的 E3 Dr.GRPO、E3 RLOO 与第 5 站 E4 PPO。
+owner_causal_conclusions: []

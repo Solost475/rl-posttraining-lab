@@ -925,6 +925,8 @@ def run_grpo(
                             raise RuntimeError("Non-finite GRPO gradient norm detected")
 
                         optimizer.step()
+                        # 更新完立即释放 ~2 GiB 梯度显存，避免在下一轮 Rollout 与 ref_model 搬上 GPU 时叠加峰值。
+                        optimizer.zero_grad(set_to_none=True)
                         scheduler.step()
                         optimizer_step += 1
                         summary["optimizer_steps"] = optimizer_step
