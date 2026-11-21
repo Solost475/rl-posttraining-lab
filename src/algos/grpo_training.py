@@ -55,7 +55,7 @@ from rewards.verifier import load_verifier_config, verify_response
 from rollout import hf_backend
 from rollout.hf_backend import generate_grouped, load_initial, read_initial_manifest
 
-VALID_RL_ALGORITHMS = frozenset({"GRPO", "RLOO"})
+VALID_RL_ALGORITHMS = frozenset({"GRPO", "Dr.GRPO", "RLOO"})
 
 
 @dataclass(frozen=True)
@@ -406,15 +406,12 @@ def run_grpo(
     }
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    prefix = (
-        f"{config.algorithm.lower()}-prepare-"
-        if dry_run
-        else f"{config.algorithm.lower()}-train-"
-    )
+    algo_slug = config.algorithm.lower().replace(".", "_")
+    prefix = f"{algo_slug}-prepare-" if dry_run else f"{algo_slug}-train-"
     run_dir = Path(mkdtemp(prefix=prefix, dir=output_dir))
 
     preparation = {
-        "mode": f"{config.algorithm.lower()}_preparation",
+        "mode": f"{algo_slug}_preparation",
         "status": "prepared",
         "dry_run": dry_run,
         "algorithm": config.algorithm,
@@ -447,7 +444,7 @@ def run_grpo(
 
     total_started = perf_counter()
     summary: dict[str, Any] = {
-        "mode": f"{config.algorithm.lower()}_train",
+        "mode": f"{algo_slug}_train",
         "status": "failed",
         "algorithm": config.algorithm,
         "stage": config.stage,
