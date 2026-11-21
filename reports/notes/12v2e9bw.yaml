@@ -1,0 +1,21 @@
+stage: E3
+algorithm: Dr.GRPO
+job_type: train
+run_id: 12v2e9bw
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在与正式 E1 GRPO（i6wum5gg）完全相同的 925 轮 / 3,700 未筛选训练题 × G=8（~8.8M token）/ 1,850 优化器步 / seed=42 / lr=1e-6 / kl_beta=0.02 预算下，做严格单变量消融（仅关闭 use_std_norm 并将 length_norm 改为固定常数 512），正面检验假设 H5（标准差缩放与长度归一化对错解长度漂移及各难度层表现的影响）。
+observations:
+- 完成全部 925 rollout steps（3,700 题 × 8 = 29,600 条在线生成、8,860,357 生成 token，其中零方差组消耗 2,975,569 token = 33.6% 完整入账）与 1,850 连续优化器步。
+- 总计算耗时 20,717.0 秒（5.75 小时：rollout 11,121.6s + old_lp 769.1s + ref_lp 1,276.0s + policy_update 7,550.4s），端到端 21,127.3 秒（5.87 小时）；受益于 optimizer.step() 后立即释放梯度，稳态 allocated 降至 5.58 GiB，全程峰值 9.95 GiB allocated / 10.73 GiB reserved，0 次非有限事件，7 个校验 checkpoint 全部落盘。
+- 梯度与 KL 动态明显比标准 GRPO 温和：全程 gradient_clipped_steps = 0/1,850（均范数 0.464，对比 GRPO 1,782/1,850 步触发裁剪、均范数 ~2.2）；Schulman k3 KL 始终被压在 0.0122 → 0.0282 → 0.0218（约为 GRPO 0.04–0.05 的一半）；在线 T=1.0 采样奖励 6 段均值为 52.65% → 55.00% → 58.85% → 58.00% → 54.90% → 59.18%；格式失败率降至 0.44%–0.71%。
+- 周期验证（4,000 固定 token）采样熵从 0.3766 温和降至 0.3324（较 GRPO 0.3009 更保守）。
+- 最终 checkpoint（step-001850）自动完成 500 题同协议贪心评测（run z7ebrimg）：335/500 = 67.0%（+5.20 pp vs Initial, p=0.0157；+1.00 pp vs DPO；-2.40 pp vs GRPO-925）。
+hypotheses_pending_verification:
+- 在相同 kl_beta=0.02 下去掉 1/std 后，由于二值奖励组标准差 σ ∈ [0.33, 0.50]，未缩放优势的策略梯度幅值相对 KL 惩罚缩小约 2.2 倍（KL 仅 0.023 vs GRPO 0.039、0 次梯度裁剪）；同时去掉 1/std 移除了标准 GRPO 对小方差难题组（7 错 1 对，σ=0.33）的 1.5× 隐式放大，使最大方差的中等题组（4 对 4 错，σ=0.50）主导更新——这直接解释了 Dr.GRPO 在 Easy（98.36%）与 Medium（86.62%）双双创全链路新高，但 Hard（35.75%）落后 GRPO（45.70%）9.95 pp 的分化现象。
+- 后续同 925 轮预算的 E3 RLOO（use_std_norm=False + length_norm=per_sequence）将把“去掉 std 缩放”与“改为常数长度分母”彻底剥离验证。
+limitations:
+- 单 seed（42）；严格单变量固定了 kl_beta=0.02 与 lr=1e-6，未针对 Dr.GRPO 较小梯度幅值单独调低 kl_beta 或放大 lr。
+next_actions:
+- 保持同一 925 轮预算推进 E3 RLOO（已启动 lsmxaarv）与第 5 站 E4 PPO（Value Head + GAE）。
+owner_causal_conclusions: []

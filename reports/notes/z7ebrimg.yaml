@@ -1,0 +1,29 @@
+stage: E3
+algorithm: Dr.GRPO
+job_type: eval
+run_id: z7ebrimg
+source_training_run_id: 12v2e9bw
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在冻结 500 题验证集同协议下评测 E3 Dr.GRPO（925 轮，step-001850），与同等预算 E1 GRPO（69.4%）、DPO（66.0%）及 Initial（61.8%）做难度分层与长度分布对照。
+observations:
+- 完成 500/500 题同协议贪心评测：准确率 335/500 = 67.0%（95% Wilson CI [62.8%, 71.0%]）。
+- 同题配对比较（全部 comparable=true，精确双侧 McNemar）：
+  - vs Initial（61.8%）：+5.20 pp（67↑ / 41↓，p = 0.0157，统计显著）；
+  - vs RSFT（60.8%）：+6.20 pp（75↑ / 44↓，p = 0.00573）；
+  - vs RSFT-Matched（59.6%）：+7.40 pp（71↑ / 34↓，p = 0.00039）；
+  - vs DPO（66.0%）：+1.00 pp（60↑ / 55↓，p = 0.709）；
+  - vs GRPO-925（69.4%）：−2.40 pp（50↑ / 62↓，p = 0.299）。
+- 按 E0.5 Initial 固定难度分层出现极其鲜明的结构性分化：
+  - Easy（122 题）：98.36%（120/122，全部方法最高！较 Initial +1.64 pp、较 GRPO +1.64 pp）；
+  - Medium（157 题）：86.62%（136/157，全部方法最高！较 Initial +8.28 pp、较 GRPO +5.09 pp）；
+  - Hard（221 题）：35.75%（79/221，较 Initial +4.98 pp，但较 GRPO 45.70% 低 −9.95 pp）。
+- 结局与长度分布：format_failure = 0、parse_failure = 1、truncated = 20；总体均长 292.5 tok、P95 = 479.5 tok；正确回答均长 268.9 tok（与 GRPO 268.6 持平），错误回答均长 316.1 tok（较 GRPO 321.7 下降 −5.6 tok，错−对差从 +53.1 收窄至 +47.2 tok）。
+hypotheses_pending_verification:
+- Dr.GRPO 在 Easy（98.36%）与 Medium（86.62%）双双刷新全链路纪录、但在 Hard（35.75%）落后标准 GRPO（45.70%）9.95 pp，直接呼应了组内标准差归一化 1/σ 的难度重加权数学机制（Medium 方差最大 0.50、Hard 方差小 0.33），叠加相同 kl_beta=0.02 下未缩放 PG 信号偏弱（KL 仅 0.023 vs GRPO 0.039）。
+- 错误回答均长虽比 GRPO 略降 5.6 tok（321.7 → 316.1），但截断题数仍为 20（高于 GRPO 的 8），推测同样受较弱 PG/KL 有效更新强度影响；待 RLOO 925 轮结果回来拆解 std_norm 与 length_norm 各自贡献。
+limitations:
+- 单 seed（42）；严格单变量沿用 GRPO 的 lr=1e-6 与 kl_beta=0.02，未单独重新调优。
+next_actions:
+- 同步 Forge 笔记、更新 6 张高清 PNG 与 P0 learning_notes.md，等待已启动的 E3 RLOO（925 轮）完成后继续拆解机制。
+owner_causal_conclusions: []
