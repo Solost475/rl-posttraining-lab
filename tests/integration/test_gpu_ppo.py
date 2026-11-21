@@ -58,6 +58,10 @@ def test_gpu_ppo_two_steps_precision_and_checkpoint(tmp_path: Path) -> None:
     assert rows[0]["train/kl_mean"] < 1e-3
     assert "train/value_loss" in rows[0]
     assert "train/explained_variance" in rows[0]
+    assert abs(rows[0]["train/value_mean"] - 0.5) < 1e-4
+    assert rows[0]["train/value_loss"] < 0.5
+    assert rows[0]["train/actor_grad_norm"] < 20.0
+    assert rows[0]["train/critic_grad_norm"] < 5.0
 
     eval_cfg = load_evaluation_config(config.evaluation_config)
     ckpt = run_dir / summary["final_checkpoint"] / "checkpoint.json"

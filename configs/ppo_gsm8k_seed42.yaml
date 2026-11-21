@@ -1,6 +1,9 @@
-# E4 PPO：共享主干 Actor + 轻量 FP32 Value Head + 逐 token GAE（γ=1.0, λ=0.95）
+# E4 PPO：共享主干 Actor + L2 归一化 FP32 Value Head + 逐 token GAE（γ=1.0, λ=1.0）
+# 注：长思维链（~280 tok）稀疏结果奖励下采用 Open-Reasoner-Zero 推荐的 γ=1.0, λ=1.0
+# （避免 λ=0.95 在 280 tok 处 0.95^280 ≈ 5.8e-7 导致前段推理信用分配衰减归零），
+# 同时使用 TRL/共享主干标准 vf_coef=0.1 与零初始化权重 + bias=0.5 防止 Critic 冷启动噪声冲击 Actor。
 # 与正式 E1 GRPO / E3 Dr.GRPO / E3 RLOO 严格 1:1 同预算对齐：
-# 925 轮 × 4 题 × 8 条 = 3,700 道唯一训练题 / 29,600 条在线生成（~8.5M token）× 2 轮更新 = 1,850 步。
+# 925 轮 × 4 题 × 8 条 = 3,700 道唯一训练题 / 29,600 条在线生成（~8.8M token）× 2 轮更新 = 1,850 步。
 evaluation_config: eval_gsm8k.yaml
 tracking_config: forge.yaml
 stage: E4
@@ -16,17 +19,17 @@ top_p: 1.0
 top_k: 0
 
 gamma: 1.0
-gae_lambda: 0.95
+gae_lambda: 1.0
 clip_eps: 0.2
 value_clip_eps: 0.2
-vf_coef: 0.5
+vf_coef: 0.1
 kl_beta: 0.02
 kl_in_reward: false
 normalize_advantages: true
 num_iterations: 2
 
 learning_rate: 0.000001
-critic_learning_rate: 0.00005
+critic_learning_rate: 0.0005
 max_sequence_length: 1024
 weight_decay: 0.01
 max_grad_norm: 1.0

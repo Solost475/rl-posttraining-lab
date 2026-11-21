@@ -384,7 +384,7 @@ def run_ppo(
         "nonfinite_loss_events": 0,
         "nonfinite_gradient_events": 0,
         "cost_scope": "all_online_rollouts_plus_old_value_ref_policy_forwards",
-        "critic_architecture": "shared_backbone_linear_value_head_fp32",
+        "critic_architecture": "shared_backbone_l2norm_linear_value_head_fp32",
         "torch_version": torch.__version__,
         "transformers_version": transformers.__version__,
         "mixed_precision": "bf16_autocast_fp32_parameters",
@@ -493,10 +493,9 @@ def run_ppo(
             model.train()
             value_head.train()
 
-            # 双学习率参数组：主干 Actor 用温和 lr=1e-6，随机初始化的线性 Value Head 用更高 lr 快速拟合。
+            # 双学习率参数组：主干 Actor 用温和 lr=1e-6，L2 归一化 Value Head 用更高 lr 平滑拟合。
             actor_params = list(model.parameters())
             critic_params = list(value_head.parameters())
-            all_params = actor_params + critic_params
             optimizer = torch.optim.AdamW(
                 [
                     {
@@ -778,6 +777,8 @@ def run_ppo(
                 iter_ratio_mins: list[float] = []
                 iter_approx_kls: list[float] = []
                 iter_entropies: list[float] = []
+                iter_actor_grad_norms: list[float] = []
+                iter_critic_grad_norms: list[float] = []
                 iter_grad_norms: list[float] = []
 
                 for _iter_idx in range(config.num_iterations):
@@ -880,12 +881,22 @@ def run_ppo(
                         optimizer.zero_grad(set_to_none=True)
                         raise RuntimeError("Non-finite PPO loss detected")
 
-                    grad_norm = float(
+                    # 对 Actor 主干与 Critic Value Head 分别裁剪梯度，防止价值头初期梯度压榨 Actor 更新步长。
+                    actor_grad_norm = float(
                         torch.nn.utils.clip_grad_norm_(
-                            all_params, config.max_grad_norm
+                            actor_params, config.max_grad_norm
                         ).item()
                     )
-                    if not math.isfinite(grad_norm):
+                    critic_grad_norm = float(
+                        torch.nn.utils.clip_grad_norm_(
+                            critic_params, config.max_grad_norm
+                        ).item()
+                    )
+                    grad_norm = math.hypot(actor_grad_norm, critic_grad_norm)
+                    if not (
+                        math.isfinite(actor_grad_norm)
+                        and math.isfinite(critic_grad_norm)
+                    ):
                         summary["nonfinite_gradient_events"] += 1
                         optimizer.zero_grad(set_to_none=True)
                         raise RuntimeError("Non-finite PPO gradient norm detected")
@@ -896,7 +907,10 @@ def run_ppo(
                     scheduler.step()
                     optimizer_step += 1
                     summary["optimizer_steps"] = optimizer_step
-                    if grad_norm > config.max_grad_norm:
+                    if (
+                        actor_grad_norm > config.max_grad_norm
+                        or critic_grad_norm > config.max_grad_norm
+                    ):
                         summary["gradient_clipped_steps"] += 1
 
                     _synchronize(device)
@@ -915,6 +929,8 @@ def run_ppo(
                     iter_ratio_mins.append(r_min)
                     iter_approx_kls.append(approx_kl_weighted_sum / max(1, tok_total))
                     iter_entropies.append(entropy_weighted_sum / max(1, tok_total))
+                    iter_actor_grad_norms.append(actor_grad_norm)
+                    iter_critic_grad_norms.append(critic_grad_norm)
                     iter_grad_norms.append(grad_norm)
 
                 summary["rollout_steps_completed"] = rollout_step
@@ -977,9 +993,14 @@ def run_ppo(
                     "train/approx_kl_old_new": sum(iter_approx_kls)
                     / len(iter_approx_kls),
                     "train/policy_entropy": sum(iter_entropies) / len(iter_entropies),
+                    "train/actor_grad_norm": sum(iter_actor_grad_norms)
+                    / len(iter_actor_grad_norms),
+                    "train/critic_grad_norm": sum(iter_critic_grad_norms)
+                    / len(iter_critic_grad_norms),
                     "train/gradient_norm": sum(iter_grad_norms) / len(iter_grad_norms),
                     "train/gradient_clipped": int(
-                        any(g > config.max_grad_norm for g in iter_grad_norms)
+                        any(g > config.max_grad_norm for g in iter_actor_grad_norms)
+                        or any(g > config.max_grad_norm for g in iter_critic_grad_norms)
                     ),
                     "time/rollout_seconds": rollout_seconds,
                     "time/old_logprobs_seconds": old_seconds,

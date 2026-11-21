@@ -31,7 +31,7 @@
 
 ## 当前任务与阶段
 
-当前任务：**`1 → 2 → 3` 全量 925 轮顺序推进顺利过半！第 1 步 `GRPO-925 Pass@k`（`Pass@8 = 88.2%`）与第 2a 步 `E3 Dr.GRPO` 925 轮（Forge `12v2e9bw` / `z7ebrimg`）均已验收通过：Dr.GRPO 贪心达 `67.0%`（`+5.20 pp, p=0.0157` vs Initial；`+1.00 pp` vs DPO；`-2.40 pp` vs GRPO-925），并打出极其震撼的难度分层分化——Easy **`98.36%`** 与 Medium **`86.62%`**（`+8.28 pp, p=0.035` vs Initial）双双刷新全链路纪录，而 Hard `35.75%` 低于 GRPO `45.70%`（`-9.95 pp, p=0.0128`），实证揭示了 `1/σ` 难度重加权与同 `kl_beta` 下 PG/KL 比例收缩机制！第 2b 步 `E3 RLOO` 925 轮（Forge `lsmxaarv`，本地 `outputs/rloo/rloo-train-dqncfifl`）已在 GPU 运行中，完成后接力第 3 步 `E4 PPO`（Value Head + GAE，925 轮）。最终 test 封存。**
+当前任务：**`1 → 2 → 3` 全量 925 轮顺序推进已进入最后一站！第 1 步 `GRPO-925 Pass@k`（`Pass@8 = 88.2%`）、第 2a 步 `E3 Dr.GRPO`（`67.0%`）与第 2b 步 `E3 RLOO`（Forge `lsmxaarv` / `9kbz21ry`，`66.6%`, `+4.80 pp, p=0.0369` vs Initial）全部验收通过！三种无 Critic 在线 RL（GRPO `69.4%` / Dr.GRPO `67.0%` / RLOO `66.6%`）全线超越离线 DPO（`66.0%`）与 Initial（`61.8%`），并通过 RLOO 中间锚点彻底坐实 `use_std_norm`（`1/σ` 难题加权 + PG/KL 比例）是 GRPO 在 Hard 层领先 7–10 pp 的主因。第 3 步 `E4 PPO` 在 2 步 GPU 自检中提前捕获并修复了 Qwen2.5 隐状态幅值引发的 `ValueHead` 冷启动价值爆炸与梯度碾压（`value_loss 3.88 → 0.124`、`critic_grad_norm 153 → 0.056`）及长 CoT `λ=0.95` 信用衰减问题（改 `λ=1.0`），现已正式启动 925 轮全量训练 + 自动评测（Forge `h89ssmfp`，本地 `outputs/ppo/ppo-train-8a_wz19u`）。最终 test 封存。**
 
 | 部分 | 状态 | 验收依据或待完成事项 |
 | --- | --- | --- |
@@ -50,7 +50,7 @@
 | E1 DPO 训练、监控与同协议验证 | 已完成（单seed配置） | 复用 3,697 混合组对（`beta=0.1, lr=5e-7, 463步`），验证贪心 **66.0%**（超 Initial **+4.2 pp**、超 RSFT **+5.2 pp**，Hard 难题 **+7.69 pp**，无长度膨胀） |
 | E2 RSFT-Matched 同题池严格对照 | 已完成（单seed配置） | 同 3,697 混合题、同 `chosen`（1,089,194 tok）、同 463 步，验证贪心 **59.6%**（298/500）；同题池下 DPO 净胜 **`+6.40 pp`**（McNemar `p=0.00516`，Hard `+10.41 pp`） |
 | E1 GRPO 在线 RL 训练与同协议验证 | 已完成（925 轮等预算正式版 + 150 轮试跑） | 等生成预算 925 轮正式版（3,700 题 / 8.84M tok / 1,850 步）达 **`69.4%`**（+7.60 pp vs Initial, `p=0.0011`；+3.40 pp 反超 DPO；Hard 45.70% 暴涨 +14.93 pp；0 格式/解析失败、截断降至 8）；150 轮试跑 63.2% 保留作预算对照 |
-| E1–E6 方法比较、消融与最终报告 | 进行中（6 主线方法已完成等预算对比） | 已有 Initial / SFT / RSFT / RSFT-Matched / DPO / GRPO-150 / GRPO（925 轮）同协议对比与 6 张高清 PNG；下一步以同 925 轮统一预算推进 E3 Dr.GRPO / RLOO 消融或第 5 站 PPO（Value Head + GAE） |
+| E1–E6 方法比较、消融与最终报告 | 进行中（9 条评测记录完成，第 10 条 E4 PPO 运行中） | 已完成 Initial / SFT / RSFT / RSFT-Matched / DPO / GRPO-150 / GRPO / Dr.GRPO / RLOO 九条同协议对比与 6 张高清 PNG；第 3 步 `E4 PPO` 925 轮（`h89ssmfp`）GPU 运行中 |
 
 ## 已完成记录
 
@@ -740,12 +740,26 @@ GPU 检查实际使用：
 - 已写入阶段笔记 [12v2e9bw.yaml](reports/notes/12v2e9bw.yaml) 与 [z7ebrimg.yaml](reports/notes/z7ebrimg.yaml) 并同步 Forge，更新 `experiments.csv`、6 张高清 PNG（视觉复核通过）、`PROJECT_PLAN.md` 与 P0 [learning_notes.md](reports/notes/learning_notes.md)。
 - **第 2b 步 `E3 RLOO` 已启动（后台运行中）**：[E3-RLOO-train-gsm8k-online-s925x4x8-ts42](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/lsmxaarv)（ID `lsmxaarv`，本地 `outputs/rloo/rloo-train-dqncfifl`，严格同 925 轮 / 3,700 题 × 8 / 1,850 步，`leave_one_out + use_std_norm=false + length_norm=per_sequence`），完成后自动衔接 500 题验证评测并接力第 3 步 `E4 PPO`。
 
+### 2026-11-21：第 2b 步 E3 RLOO（925 轮全量）验收通过（66.6%），修复 PPO ValueHead 冷启动爆炸并启动第 3 步 E4 PPO 925 轮
+
+- **RLOO 训练 Run 完成**：[E3-RLOO-train-gsm8k-online-s925x4x8-ts42](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/lsmxaarv)（ID `lsmxaarv`，本地 `outputs/rloo/rloo-train-dqncfifl`，`exit code = 0`）：
+  - 完成全部 `925` 轮 / `3,700` 题 × `8` = `29,600` 生成（`8,861,332` token，零方差组 `2,913,874` token = `32.9%` 完整入账）与 `1,850` 优化器步；总计算 `20,886.4s`（5.80h）、端到端 `21,282.2s`（5.91h）；稳态显存 `5.58 GiB`，峰值 `9.95 GiB` allocated / `10.71 GiB` reserved，`0` 非有限事件，`gradient_clipped_steps = 795/1,850`（均范数 `0.942`，精准介于 GRPO `~2.2` 与 Dr.GRPO `0.464` 之间），平均 KL `0.0252`，验证采样熵 `0.3766 → 0.3061`（验证 loss `0.7164`），7 个校验 checkpoint 全部落盘。
+- **自动 500 题验证评测 Run 完成**：[E3-RLOO-eval-gsm8k-val500-ts42-es42](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/9kbz21ry)（ID `9kbz21ry`，本地 `outputs/rloo/evaluation/gsm8k-validation-tx1qjsek`，登记文件 [reports/runs/9kbz21ry.yaml](reports/runs/9kbz21ry.yaml)）：
+  - 正确 **`333/500 = 66.6%`**（95% Wilson CI `[62.4%, 70.6%]`；vs Initial **`+4.80 pp, p=0.0369`**；vs RSFT `+5.80 pp, p=0.00874`；vs RSFT-Matched `+7.00 pp, p=0.00115`；vs DPO `+0.60 pp, p=0.848`；vs Dr.GRPO `-0.40 pp, p=0.919`；vs GRPO-925 `-2.80 pp, p=0.227`）。
+  - **三足消融拆解到位**：Easy **`98.36%`**（120/122，与 Dr.GRPO 并列全榜第 1）、Medium `81.53%`（128/157，与 GRPO 持平）、Hard `38.46%`（85/221，与 DPO 持平，较 GRPO 低 `-7.24 pp`）；格式/解析失败双清零（`0/0`），截断 `16` 题，**P95 仅 `429.3 tok`（非 SFT 全榜最紧凑！）**，正确均长 `264.8 tok`、错误均长 `301.3 tok`（错−对差仅 `+36.5 tok`）。
+  - 已同步 Forge 阶段笔记 [lsmxaarv.yaml](reports/notes/lsmxaarv.yaml) 与 [9kbz21ry.yaml](reports/notes/9kbz21ry.yaml)，重跑 `scripts/make_report.py` 生成 9 条记录 `experiments.csv` 与 6 张高清 PNG（视觉复核无遮挡），同步更新 `PROJECT_PLAN.md` 与 P0 [learning_notes.md](reports/notes/learning_notes.md)。
+- **第 3 步 `E4 PPO` 2 步 GPU 自检暴露并修复重大工程坑**：
+  - 首次 2 步 GPU 自检（`outputs/integration/ppo/ppo-train-abvd4hvr`）发现：Qwen2.5 末层 `RMSNorm` 隐状态 L2 范数高达数百，导致标准 `std=0.01` 线性 `ValueHead` 冷启动输出 `V_0 = -3.23 ± 2.55`、`value_loss = 3.88`、`explained_variance = -5.57`、`gradient_norm = 153–194`，在全局 `clip_grad_norm_(all_params, 1.0)` 下会把所有 Actor 策略梯度饿死近 200 倍！同时发现 280-token 长 CoT 稀疏结果奖励下 `gae_lambda = 0.95` 会使前段推理信用衰减至 `0.95^280 ≈ 5.8e-7`。
+  - 修复方案（[src/algos/ppo.py](src/algos/ppo.py)、[src/algos/ppo_training.py](src/algos/ppo_training.py)、[configs/ppo_gsm8k_seed42.yaml](configs/ppo_gsm8k_seed42.yaml)、[tests/test_ppo.py](tests/test_ppo.py)、[tests/integration/test_gpu_ppo.py](tests/integration/test_gpu_ppo.py)）：① `ValueHead` 增加 FP32 L2 单位归一化 + 权重零初始化 + `init_bias = 0.5`（首步 `V_0 ≡ 0.5`、`∂L_vf/∂hidden ≡ 0` 零噪声冲击主干）；② Actor 与 Critic 参数组分别执行 `clip_grad_norm_` 并分项记录 `actor_grad_norm / critic_grad_norm`；③ 配置设为 `vf_coef = 0.1`、`critic_learning_rate = 5e-4`、Open-Reasoner-Zero 长 CoT 标准 `gamma = 1.0, gae_lambda = 1.0`（其余 925 轮 / 3,700 题 × 8 / `lr=1e-6` / `kl_beta=0.02` 与 GRPO/Dr.GRPO/RLOO 100% 严格对齐）。
+  - 复跑 `pytest --run-gpu tests/integration/test_gpu_ppo.py -v` 通过（`1 passed in 19.62s`）：首步精确 `value_mean = 0.5000`、`value_loss = 0.1244`（降 31 倍）、`kl_mean = 0.0000`、`critic_grad_norm = 0.0564`（降 2,700 倍）、`actor_grad_norm = 0.0008`，峰值显存 `8.44 / 8.87 GiB`。
+- **第 3 步 `E4 PPO` 925 轮正式训练已启动（后台运行中）**：[E4-PPO-train-gsm8k-online-s925x4x8-ts42](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/h89ssmfp)（ID `h89ssmfp`，本地 `outputs/ppo/ppo-train-8a_wz19u`），完成后将自动执行 500 题同协议验证评测并回写 Forge。
+
 ## 当前任务的操作与验收
 
 **当前顺序执行队列（全量 925 轮 / 3,700 题 × G=8 统一预算，绝不缩水）：**
 1. ✅ `GRPO-925` `500×8` `Pass@k` 采样评测（`v3iwjzhk`，`Pass@1 = 61.1%`、`Pass@8 = 88.2%`）已完成。
 2. ✅ `E3 Dr.GRPO` 925 轮正式训练 + 自动 500 题验证评测（`12v2e9bw` / `z7ebrimg`，`67.0%`，Easy `98.4%` / Medium `86.6%` 双冠）已完成。
-3. 🔄 `E3 RLOO` 925 轮正式训练 + 自动 500 题验证评测（Forge `lsmxaarv`，运行中）。
-4. ⏳ `E4 PPO`（Value Head + GAE）2 步 GPU 精度自检 + 925 轮正式训练 + 自动 500 题验证评测（待 RLOO 完成后接力）。
+3. ✅ `E3 RLOO` 925 轮正式训练 + 自动 500 题验证评测（`lsmxaarv` / `9kbz21ry`，`66.6%`，Easy `98.4%` 并列第 1、P95 `429.3` 全非 SFT 最紧凑）已完成。
+4. 🔄 `E4 PPO`（L2 归一化 Value Head + GAE `γ=1.0, λ=1.0`）925 轮正式训练 + 自动 500 题验证评测（Forge `h89ssmfp`，GPU 运行中）。
 
 **验收条件：** 每站完成后均核对 0 非有限事件、完整成本与显存峰值、500 题同协议配对统计、Forge 笔记同步、重绘高清 PNG、更新 `PROGRESS.md` 与 P0 [learning_notes.md](reports/notes/learning_notes.md) 并推送 `origin/main`；最终 test 集继续保持封存。

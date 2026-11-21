@@ -1,0 +1,29 @@
+stage: E3
+algorithm: RLOO
+job_type: eval
+run_id: 9kbz21ry
+source_training_run_id: lsmxaarv
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在冻结 500 题验证集同协议下评测 E3 RLOO（925 轮，step-001850），与同预算 GRPO（69.4%）、Dr.GRPO（67.0%）、DPO（66.0%）构成完整无 Critic 在线 RL 三角消融对照。
+observations:
+- 完成 500/500 题同协议贪心评测：准确率 333/500 = 66.6%（95% Wilson CI [62.4%, 70.6%]）。
+- 同题配对比较（全部 comparable=true，精确双侧 McNemar）：
+  - vs Initial（61.8%）：+4.80 pp（73↑ / 49↓，p = 0.0369，统计显著）；
+  - vs RSFT（60.8%）：+5.80 pp（72↑ / 43↓，p = 0.00874）；
+  - vs RSFT-Matched（59.6%）：+7.00 pp（73↑ / 38↓，p = 0.00115）；
+  - vs DPO（66.0%）：+0.60 pp（56↑ / 53↓，p = 0.848）；
+  - vs Dr.GRPO（67.0%）：−0.40 pp（47↑ / 49↓，p = 0.919，几乎打平）；
+  - vs GRPO-925（69.4%）：−2.80 pp（51↑ / 65↓，p = 0.227）。
+- 按 E0.5 固定难度分层：
+  - Easy（122 题）：98.36%（120/122，与 Dr.GRPO 并列全榜第 1！）；
+  - Medium（157 题）：81.53%（128/157，与 GRPO 完全持平）；
+  - Hard（221 题）：38.46%（85/221，与 DPO 完全持平，较 Initial +7.69 pp，但较 GRPO 45.70% 低 −7.24 pp）。
+- 结局与长度分布：format_failure = 0、parse_failure = 0、truncated = 16；总体均长 283.8 tok、P95 仅 429.25 tok（非 SFT 全部方法中最紧凑！），正确均长 264.8 tok、错误均长 301.3 tok（错−对差仅 +36.5 tok，接近 DPO 的 +32.3 tok）。
+hypotheses_pending_verification:
+- 在严格同 925 轮（~8.8M token）预算下，GRPO（69.4%）、Dr.GRPO（67.0%）和 RLOO（66.6%）三种无 Critic 在线 RL 全部超越离线 DPO（66.0%）和 Initial（61.8%）；且通过 RLOO 作为中间锚点，清晰拆解出 use_std_norm=True（在同 kl_beta=0.02 下放大难题梯度并提升有效 PG/KL）贡献了 Hard 层 +7.24 pp 的主要增量。
+limitations:
+- 单 seed（42）。
+next_actions:
+- 同步 Forge 笔记、更新 9 记录图表与 P0 learning_notes.md，推进第 5 站 E4 PPO（Value Head + GAE，同 925 轮预算）。
+owner_causal_conclusions: []

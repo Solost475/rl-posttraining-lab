@@ -12,6 +12,7 @@ from __future__ import annotations
 import math
 
 import torch
+import torch.nn.functional as F
 from torch import nn
 
 from algos.grpo import LOG_RATIO_CLAMP, compute_kl_k3, compute_per_token_logprobs
@@ -23,21 +24,32 @@ class ValueHead(nn.Module):
 
     设计要点：
     - 仅新增 hidden_size + 1 个参数（Qwen2.5-0.5B 上仅 897 个参数），显存开销可忽略；
-    - 采用小方差正态初始化（std=0.01, bias=0.0），确保训练初期 V_φ(s_t) ≈ 0，
-      避免随机大初值污染早期 TD 残差与共享骨干梯度；
-    - 统一在 FP32 中执行线性投影，防止 bf16 尾数舍入影响 [0, 1] 区间内的细粒度价值回归。
+    - 先对末层隐状态做 L2 单位归一化（F.normalize），彻底消除 Qwen2.5 末层 RMSNorm 权重
+      大幅值（L2 范数可达数百）引发的冷启动价值爆炸（如 V_0 ≈ -3.2）与梯度范数失控（>150）；
+    - 投影权重零初始化 + 偏置设为 init_bias=0.5（贴近 Initial 在线通过率）：
+      保证冷启动 V_φ(s_t) ≡ 0.5（初始 value_loss ≤ 0.125），且首步 ∂L_vf/∂hidden ≡ 0
+      不向共享骨干注入随机噪声，同时 ∂L_vf/∂proj.weight 非零可平滑学习；
+    - 统一在 FP32 中执行归一化与线性投影，防止 bf16 尾数舍入影响 [0, 1] 价值回归精度。
     """
 
-    def __init__(self, hidden_size: int) -> None:
+    def __init__(self, hidden_size: int, *, init_bias: float = 0.5) -> None:
         super().__init__()
         if type(hidden_size) is not int or hidden_size < 1:
             raise ValueError("hidden_size must be a positive integer")
+        if (
+            type(init_bias) is bool
+            or not isinstance(init_bias, (int, float))
+            or not math.isfinite(init_bias)
+        ):
+            raise ValueError("init_bias must be a finite number")
+        self.hidden_size = hidden_size
         self.proj = nn.Linear(hidden_size, 1, dtype=torch.float32)
-        nn.init.normal_(self.proj.weight, mean=0.0, std=0.01)
-        nn.init.zeros_(self.proj.bias)
+        nn.init.zeros_(self.proj.weight)
+        nn.init.constant_(self.proj.bias, float(init_bias))
 
     def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
-        return self.proj(hidden_states.float()).squeeze(-1)
+        normed = F.normalize(hidden_states.float(), p=2, dim=-1, eps=1e-6)
+        return self.proj(normed).squeeze(-1)
 
 
 def forward_actor_critic(
@@ -392,11 +404,13 @@ def require_ppo_core() -> None:
         raise ValueError("PPO per-token logprob/entropy check failed")
 
     v_head = ValueHead(hidden_size=4)
-    hidden = torch.ones(2, 4, 4, requires_grad=True)
+    hidden = (
+        torch.arange(32, dtype=torch.float32).reshape(2, 4, 4) + 1.0
+    ).requires_grad_(True)
     values = v_head(hidden)[:, :-1]
     token_rewards = build_token_rewards(torch.tensor([1.0, 0.0]), valid_mask)
     adv, ret = compute_gae_advantages(
-        token_rewards, values.detach(), valid_mask, gamma=1.0, lam=0.95
+        token_rewards, values.detach(), valid_mask, gamma=1.0, lam=1.0
     )
     loss, metrics = compute_ppo_loss(
         logps,
@@ -409,7 +423,7 @@ def require_ppo_core() -> None:
         ref_logprobs=logps.detach(),
         clip_eps=0.2,
         value_clip_eps=0.2,
-        vf_coef=0.5,
+        vf_coef=0.1,
         kl_beta=0.02,
     )
     if loss.ndim != 0 or not loss.requires_grad or not torch.isfinite(loss).item():
@@ -417,5 +431,9 @@ def require_ppo_core() -> None:
     if abs(metrics["kl_mean"]) > 1e-6 or abs(metrics["clip_fraction"]) > 1e-6:
         raise ValueError("Initial PPO step with policy==old==ref must have 0 KL/clip")
     loss.backward()
-    if logits.grad is None or v_head.proj.weight.grad is None:
+    if (
+        logits.grad is None
+        or v_head.proj.weight.grad is None
+        or float(v_head.proj.weight.grad.abs().sum().item()) <= 0.0
+    ):
         raise ValueError("PPO backward must populate both actor and critic gradients")

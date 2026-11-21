@@ -159,6 +159,10 @@ def test_require_ppo_core_and_forward_actor_critic() -> None:
     logits, values = forward_actor_critic(model, v_head, ids, mask)
     assert logits.shape == (1, 4, 32)
     assert values.shape == (1, 4)
+    # 零初始化权重 + bias=0.5 与 L2 归一化：无论隐状态幅值多大，冷启动均严格输出 0.5。
+    assert torch.allclose(values, torch.full_like(values, 0.5), atol=1e-6)
+    huge_hidden = torch.randn(2, 3, 16) * 500.0
+    assert torch.allclose(v_head(huge_hidden), torch.full((2, 3), 0.5), atol=1e-6)
 
 
 class _TinyTokenizer:

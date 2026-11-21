@@ -1,0 +1,19 @@
+stage: E3
+algorithm: RLOO
+job_type: train
+run_id: lsmxaarv
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在与正式 E1 GRPO（i6wum5gg）和 E3 Dr.GRPO（12v2e9bw）完全相同的 925 轮 / 3,700 未筛选题 × G=8（~8.86M token）/ 1,850 步 / seed=42 / lr=1e-6 / kl_beta=0.02 预算下运行 RLOO（leave_one_out + use_std_norm=false + length_norm=per_sequence），把“去 std 缩放”与“改常数长度分母”两个变量彻底拆解对照。
+observations:
+- 完成全部 925 rollout steps（3,700 题 × 8 = 29,600 生成、8,861,332 生成 token，其中零方差组消耗 2,913,874 token = 32.9% 完整入账）与 1,850 连续优化器步。
+- 总计算耗时 20,886.4 秒（5.80 小时：rollout 11,220.8s + old_lp 774.9s + ref_lp 1,274.1s + policy_update 7,616.6s），端到端 21,282.2 秒（5.91 小时）；稳态显存 5.58 GiB，峰值 9.95 GiB allocated / 10.71 GiB reserved，0 次非有限事件，7 个校验 checkpoint 全部落盘。
+- 梯度与 KL 介于 GRPO 与 Dr.GRPO 之间（与 RLOO 相对 Dr.GRPO 放大 8/7× 且保留 per_sequence 精确吻合）：gradient_clipped_steps = 795/1,850（均范数 0.942，GRPO ~2.2 / Dr.GRPO 0.464）；Schulman k3 KL 稳在 0.0105 → 0.0319 → 0.0239（均值 0.0252，Dr.GRPO 0.0230，GRPO 0.0390）；在线 T=1.0 奖励 6 段 51.96% → 54.37% → 57.85% → 58.06% → 57.25% → 57.98%，格式失败降至 0.17%–0.34%；周期验证采样熵 0.3766 → 0.3061。
+- 最终 checkpoint（step-001850）自动完成 500 题同协议贪心评测（run 9kbz21ry）：333/500 = 66.6%（+4.80 pp vs Initial, p=0.0369；+0.60 pp vs DPO；-0.40 pp vs Dr.GRPO；-2.80 pp vs GRPO-925）。
+hypotheses_pending_verification:
+- RLOO（std=False, per_seq，66.6%）与 Dr.GRPO（std=False, constant，67.0%）双双落在 66.6%–67.0% 且均拿到 Easy 98.36% 全榜第一、Hard 38.46%/35.75% 低于 GRPO（45.70%），直接坐实此前判断：在固定 kl_beta=0.02 下，是 use_std_norm（1/σ 难题放大 + 更强有效 PG/KL 比例）而非 length_norm 主导了 GRPO 在 Hard 难题层 7–10 pp 的额外领先。
+limitations:
+- 单 seed（42）；沿用 GRPO 的 kl_beta=0.02 与 lr=1e-6 未单独调参。
+next_actions:
+- 同步 Forge 笔记、重绘 9 记录图表并更新 P0 学习笔记，随后启动第 3 步 E4 PPO（Value Head + GAE，同 925 轮全量预算）。
+owner_causal_conclusions: []
