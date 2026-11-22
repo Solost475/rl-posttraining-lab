@@ -1051,6 +1051,173 @@ def plot_ppo_training_dynamics(
     return output_path
 
 
+def plot_dapo_training_dynamics(
+    metrics_jsonl: Path,
+    output_path: Path,
+    *,
+    smooth_window: int | None = None,
+) -> Path:
+    """图 8：DAPO 等预算动态采样训练轨迹（左：在线采样奖励冲顶与长度收敛；右：无 KL 下熵收缩与 Clip-Higher）。"""
+    _apply_clean_style()
+    steps: list[int] = []
+    rewards: list[float] = []
+    lengths: list[float] = []
+    upd_steps: list[int] = []
+    entropies: list[float] = []
+    clips_all: list[float] = []
+    clips_high: list[float] = []
+    last_row: dict[str, Any] = {}
+
+    with metrics_jsonl.open(encoding="utf-8") as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if "train/rollout_step" not in row or "train/reward_mean" not in row:
+                continue
+            last_row = row
+            step = int(row["train/rollout_step"])
+            steps.append(step)
+            rewards.append(100.0 * float(row["train/reward_mean"]))
+            lengths.append(float(row.get("train/mean_response_tokens", 0.0)))
+            if "train/policy_entropy" in row:
+                upd_steps.append(step)
+                entropies.append(float(row["train/policy_entropy"]))
+                clips_all.append(100.0 * float(row.get("train/clip_fraction", 0.0)))
+                clips_high.append(
+                    100.0 * float(row.get("train/clip_high_fraction", 0.0))
+                )
+
+    if not steps or not upd_steps:
+        raise ValueError(f"No DAPO training step records found in {metrics_jsonl}")
+
+    effective_window = (
+        smooth_window
+        if smooth_window is not None
+        else max(15, min(35, len(steps) // 25))
+    )
+    upd_window = max(10, min(25, len(upd_steps) // 20))
+
+    fig, (ax_left, ax_right) = plt.subplots(1, 2, figsize=(12.2, 4.7), dpi=200)
+
+    # 左图：在线采样奖励（%）冲上 63.8% 与平均回答长度收敛
+    rew_ma = _moving_average(rewards, effective_window)
+    len_ma = _moving_average(lengths, effective_window)
+    ax_left.plot(steps, rewards, color="#E17C05", alpha=0.16, linewidth=0.8)
+    l1 = ax_left.plot(
+        steps,
+        rew_ma,
+        color="#E17C05",
+        linewidth=2.3,
+        label=f"Online Reward % (MA-{effective_window})",
+    )
+    ax_left.set_xlabel("Rollout Step (29,600 Equal-Budget Generations)", fontsize=10.2)
+    ax_left.set_ylabel("Online Sample Reward (%)", fontsize=10.5, color="#B86200")
+    ax_left.tick_params(axis="y", labelcolor="#B86200")
+    ax_left.set_ylim(25, 85)
+    ax_left.set_title(
+        "Online Reward Surge & Length Tightening (token_mean)",
+        fontsize=11.2,
+        fontweight="bold",
+    )
+
+    ax_len = ax_left.twinx()
+    ax_len.spines["top"].set_visible(False)
+    ax_len.grid(False)
+    l2 = ax_len.plot(
+        steps,
+        len_ma,
+        color="#4C72B0",
+        linewidth=2.0,
+        linestyle="--",
+        label=f"Mean Response Tokens (MA-{effective_window})",
+    )
+    ax_len.set_ylabel("Mean Response Length (tokens)", fontsize=10.5, color="#4C72B0")
+    ax_len.tick_params(axis="y", labelcolor="#4C72B0")
+    ax_len.set_ylim(200, 380)
+    lines_l = l1 + l2
+    ax_left.legend(
+        lines_l,
+        [ln.get_label() for ln in lines_l],
+        loc="lower right",
+        frameon=True,
+        framealpha=0.92,
+        fontsize=8.6,
+    )
+
+    # 右图：无 KL 锚定下的策略熵收缩 vs Clip-Higher 触发率
+    ent_ma = _moving_average(entropies, upd_window)
+    clip_ma = _moving_average(clips_all, upd_window)
+    clip_hi_ma = _moving_average(clips_high, upd_window)
+    r1 = ax_right.plot(
+        upd_steps,
+        ent_ma,
+        color="#C44E52",
+        linewidth=2.2,
+        label=f"Policy Entropy (kl_beta=0, MA-{upd_window})",
+    )
+    ax_right.set_xlabel("Rollout Step (Dynamic Mixed-Batch Updates)", fontsize=10.2)
+    ax_right.set_ylabel("Response Token Entropy (nats)", fontsize=10.5, color="#C44E52")
+    ax_right.tick_params(axis="y", labelcolor="#C44E52")
+    ax_right.set_ylim(0.05, 0.35)
+    ax_right.set_title(
+        "Entropy Contraction (kl_beta=0) & Clip-Higher",
+        fontsize=11.2,
+        fontweight="bold",
+    )
+
+    ax_clip = ax_right.twinx()
+    ax_clip.spines["top"].set_visible(False)
+    ax_clip.grid(False)
+    r2 = ax_clip.plot(
+        upd_steps,
+        clip_ma,
+        color="#55A868",
+        linewidth=1.9,
+        linestyle="--",
+        label=f"Total Clip % (MA-{upd_window})",
+    )
+    r3 = ax_clip.plot(
+        upd_steps,
+        clip_hi_ma,
+        color="#8172B3",
+        linewidth=1.8,
+        linestyle=":",
+        label=f"Clip-High (>1.28) % (MA-{upd_window})",
+    )
+    ax_clip.set_ylabel("Clipped Token Share (%)", fontsize=10.5, color="#2E6B40")
+    ax_clip.tick_params(axis="y", labelcolor="#2E6B40")
+    lines_r = r1 + r2 + r3
+    ax_right.legend(
+        lines_r,
+        [ln.get_label() for ln in lines_r],
+        loc="upper right",
+        frameon=True,
+        framealpha=0.92,
+        fontsize=8.3,
+    )
+
+    total_steps = steps[-1]
+    total_gens = last_row.get("cost/rollout_generations")
+    total_opt_steps = last_row.get("train/optimizer_step")
+    subtitle_parts = [f"{total_steps:,} Rollout Chunks"]
+    if isinstance(total_gens, (int, float)) and total_gens > 0:
+        subtitle_parts.append(f"{int(total_gens):,} Gens")
+    if isinstance(total_opt_steps, (int, float)) and total_opt_steps > 0:
+        subtitle_parts.append(f"{int(total_opt_steps):,} Dynamic Opt Steps")
+    fig.suptitle(
+        f"E4 DAPO Dynamics ({', '.join(subtitle_parts)})",
+        fontsize=12.2,
+        fontweight="bold",
+        y=0.98,
+    )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.subplots_adjust(top=0.84, wspace=0.34)
+    fig.savefig(output_path, dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return output_path
+
+
 def generate_report_plots(
     entries: Sequence[tuple[dict[str, Any], EvaluationRecord]],
     plots_dir: Path,
@@ -1060,6 +1227,7 @@ def generate_report_plots(
     dpo_metrics_jsonl: Path | None = None,
     grpo_metrics_jsonl: Path | None = None,
     ppo_metrics_jsonl: Path | None = None,
+    dapo_metrics_jsonl: Path | None = None,
 ) -> dict[str, Path]:
     """一键生成当前已登记实验的全部 PNG 图表并返回文件路径字典。"""
     generated: dict[str, Path] = {}
@@ -1117,6 +1285,12 @@ def generate_report_plots(
         generated["ppo_training_dynamics"] = plot_ppo_training_dynamics(
             ppo_metrics_jsonl,
             plots_dir / "ppo_training_dynamics.png",
+        )
+
+    if dapo_metrics_jsonl is not None and dapo_metrics_jsonl.exists():
+        generated["dapo_training_dynamics"] = plot_dapo_training_dynamics(
+            dapo_metrics_jsonl,
+            plots_dir / "dapo_training_dynamics.png",
         )
 
     return generated

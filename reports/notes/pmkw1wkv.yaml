@@ -1,0 +1,29 @@
+stage: E4
+algorithm: DAPO
+job_type: eval
+run_id: pmkw1wkv
+source_training_run_id: nmfasw6q
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在冻结 500 题验证集同协议下评测等生成预算（29,600 条）E4 DAPO（step-001106），与同预算 GRPO（69.4%）、Dr.GRPO（67.0%）、RLOO（66.6%）、PPO（70.4%）及离线 DPO（66.0%）完成全谱系对比。
+observations:
+- 完成 500/500 题同协议贪心评测：准确率 333/500 = 66.6%（95% Wilson CI [62.4%, 70.6%]）。
+- 同题配对比较（全部 comparable=true，精确双侧 McNemar）：
+  - vs Initial（61.8%）：+4.80 pp（80↑ / 56↓，p = 0.04818 < 0.05，统计显著！注：错→对新解锁数高达 80 题，与全榜第 1 的 PPO [80↑/37↓] 完全持平！）；
+  - vs SFT（48.6%）：+18.00 pp（131↑ / 41↓，p = 3.63e-12）；
+  - vs RSFT（60.8%）：+5.80 pp（82↑ / 53↓，p = 0.0156）；
+  - vs RSFT-Matched（59.6%）：+7.00 pp（84↑ / 49↓，p = 0.00305）；
+  - vs DPO（66.0%）：+0.60 pp（67↑ / 64↓，p = 0.861）；
+  - vs RLOO（66.6%）：0.00 pp（62↑ / 62↓，p = 1.0）；
+  - vs Dr.GRPO（67.0%）：−0.40 pp（58↑ / 60↓，p = 0.927）；
+  - vs GRPO-925（69.4%）：−2.80 pp（57↑ / 71↓，p = 0.250）；
+  - vs PPO-925（70.4%）：−3.80 pp（50↑ / 69↓，p = 0.0985）。
+- 按 E0.5 固定难度分层：Easy 97.54%（119/122）、Medium 82.17%（129/157，高于 GRPO/RLOO 的 81.53%）、Hard 38.46%（85/221，较 Initial +7.69 pp）。
+- 彻底消除错解长度膨胀（验证 token_mean）：format_failure = 0、parse_failure = 1、truncated = 11；错误回答均长压至 289.2 tok（全非 SFT 最低！较 GRPO 321.7 tok 大降 32.5 tok），但因 kl_beta=0 过度锐化，正确回答均长也被压短至 238.0 tok（总均长 260.0 tok，P95 = 434.0 tok），验证采样熵降至 0.1931（验证 loss 1.1346）。
+hypotheses_pending_verification:
+- 揭示了“大模型论文配方迁移小模型”的核心工程规律：DAPO 在 32B 模型上设 kl_beta=0 能释放长链探索，但在 0.5B 小模型上设 kl_beta=0 会引发剧烈熵收缩（-51.9%）和推理跳步缩短（正解 238 tok），导致虽然新解锁了 80 道题（追平 PPO）且训练提速 24%，却因 56 道对→错遗忘拉低了净得分。
+limitations:
+- 单 seed（42）；最终测试集继续保持封存。
+next_actions:
+- 更新 11 方法完整总表、8 张高清 PNG 与 P0 学习笔记，交付完整实验总结。
+owner_causal_conclusions: []

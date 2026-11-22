@@ -1,0 +1,19 @@
+stage: E4
+algorithm: DAPO
+job_type: train
+run_id: nmfasw6q
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在与正式 E1 GRPO（i6wum5gg）、E3 Dr.GRPO（12v2e9bw）、E3 RLOO（lsmxaarv）、E4 PPO（hwbw4ib1）完全相同的 925 轮采样 × 4 题 × 8 条 = 3,700 道同顺序训练题、29,600 条在线生成预算下运行 DAPO（Clip-Higher [0.8, 1.28] + length_norm=token_mean + use_std_norm=true + kl_beta=0.0 + dynamic_sampling=true），正面检验假设 H7（零方差组过滤效率与真实采样成本）及 GRPO 家族四合一改进在 0.5B 小模型上的表现。
+observations:
+- 严格等生成预算完成全部 925 rollout steps（29,600 条在线生成、8,425,759 生成 token；其中 1,489/3,700 = 40.2% 的零方差组共 3,215,925 token = 38.2% 被动态过滤跳过反传，但采样 token 与耗时 100% 完整入账），共攒满 553 个纯混合组有效 batch × 2 轮更新 = 1,106 个连续优化器步（372 个采样步仅缓冲未反传）。
+- 显著验证 H7 的计算提速效应：因免去 ref_model 前向（ref_seconds = 0.0s）且跳过 40.2% 零方差组的 old_logprobs 与反向传播，总计算耗时降至 15,474.8s（4.30h：rollout 10,527.2s + old_lp 460.5s + policy_update 4,487.2s），端到端仅 15,888.0s（4.41h）——在相同 29,600 条生成预算下比 GRPO（5.80h）和 PPO（5.79h）节省 1.39 小时（提速 24.0%）！峰值显存 9.95 GiB allocated / 10.73 GiB reserved，0 次非有限事件，7 个 checkpoint 全部落盘校验。
+- 在线 T=1.0 采样正确率创全项目所有方法最高纪录：跨 6 段从 54.56% → 58.83% → 61.71% → 62.27% → 61.33% → 63.79%（超越 GRPO 61.66% 与 PPO 61.61%），全对组升至 33.1%、全错组压至最低 8.7%、在线截断率压至 1.89%。
+- 同时捕获 0.5B 小模型上 kl_beta=0.0 的关键副作用：在无 KL 锚定 + 100% 纯混合组强梯度（grad_norm 2.48 → 3.73）推动下，在线策略熵从 0.2189 腰斩至 0.1041–0.1076 nats，固定验证集采样熵从 0.3766 暴跌 51.9% 至 0.1813，验证集参考 loss 从 0.7088 漂移至 1.1376；最终 500 题贪心评测（run pmkw1wkv）为 333/500 = 66.6%（+4.80 pp vs Initial, p=0.0482）。
+hypotheses_pending_verification:
+- 结合配对翻转（DAPO 80↑/56↓ vs PPO 80↑/37↓ vs GRPO 84↑/46↓）可见：DAPO 在节省 24% 训练时间的前提下新解锁了与冠军 PPO 完全相同的 80 道难题，但因 kl_beta=0.0 在 0.5B 小模型上导致分布漂移与过度锐化（正解长度压短至 238.0 tok、熵降 51.9%），多产生了 19 道“原对变错”的遗忘翻转；若保留微弱 KL 锚定（如 kl_beta=0.01–0.02）配合 DAPO 动态采样 + token_mean，有望同时兼顾 4.5h 提速与 70%+ 贪心准确率。
+limitations:
+- 单 seed（42）；四项 DAPO 改动（Clip-Higher + token_mean + kl_beta=0 + dynamic_sampling）联合启用，其中 kl_beta=0 与小模型容量的交互通过监控熵与验证 loss 定量定位。
+next_actions:
+- 同步 Forge 笔记，新增第 8 张高清 PNG（dapo_training_dynamics.png），更新 11 条评测总表与 P0 学习笔记。
+owner_causal_conclusions: []

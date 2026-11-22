@@ -249,6 +249,9 @@ def main() -> None:
         ppo_metrics = _find_training_metrics_jsonl(
             entries, algorithm="PPO", subdir="ppo"
         )
+        dapo_metrics = _find_training_metrics_jsonl(
+            entries, algorithm="DAPO", subdir="dapo"
+        )
         generated_plots = generate_report_plots(
             entries,
             args.plots_dir,
@@ -257,6 +260,7 @@ def main() -> None:
             dpo_metrics_jsonl=dpo_metrics,
             grpo_metrics_jsonl=grpo_metrics,
             ppo_metrics_jsonl=ppo_metrics,
+            dapo_metrics_jsonl=dapo_metrics,
         )
 
     print(f"Recorded experiments: {len(overview)}")

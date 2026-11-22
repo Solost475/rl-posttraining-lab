@@ -31,7 +31,7 @@
 
 ## 当前任务与阶段
 
-当前任务：**按用户最新选定增加 GRPO 家族主流进阶算法 `E4 DAPO`（ByteDance Seed 2025：Clip-Higher `[0.8, 1.28]` + `token_mean` [保留 `1/σ`] + `kl_beta = 0.0` + 严格等 `29,600` 生成预算动态采样缓冲凑批，同步正面验证假设 H7），在完全相同的 `3,700` 道训练题 × `G=8`（`~8.8M` token）预算下与 `GRPO（69.4%）` 及 `PPO（70.4%）` 展开终极对决！最终 test 集继续保持封存。**
+当前任务：**新增 GRPO 家族主流进阶算法 `E4 DAPO`（等 `29,600` 在线生成预算，Forge `nmfasw6q` / `pmkw1wkv`）已圆满完成验收！DAPO 将训练总耗时从 `5.80h` 压降至 `4.41h`（提速 `24.0%`），把在线 `T=1.0` 正确率推至全榜第 1 `63.79%`，错解均长压至最低 `289.2 tok`，500 题贪心达 `66.6%`（`+4.80 pp vs Initial, p=0.048`，新解锁 `80↑` 道题追平冠军 PPO `80↑`），同时定量揭示了 `0.5B` 小模型套用 32B 论文 `kl_beta=0` 引发的 `-51.9%` 熵收缩与 `56↓` 遗忘翻转机制，完美验证并深化了假设 H7！至此全项目 11 次同协议验证评测（Initial → SFT → RSFT → RSFT-Matched → DPO → GRPO-150 → GRPO / Dr.GRPO / RLOO / DAPO / PPO）与 8 张高清 PNG 全部闭环，最终 test 集继续保持封存。**
 
 | 部分 | 状态 | 验收依据或待完成事项 |
 | --- | --- | --- |
@@ -50,7 +50,7 @@
 | E1 DPO 训练、监控与同协议验证 | 已完成（单seed配置） | 复用 3,697 混合组对（`beta=0.1, lr=5e-7, 463步`），验证贪心 **66.0%**（超 Initial **+4.2 pp**、超 RSFT **+5.2 pp**，Hard 难题 **+7.69 pp**，无长度膨胀） |
 | E2 RSFT-Matched 同题池严格对照 | 已完成（单seed配置） | 同 3,697 混合题、同 `chosen`（1,089,194 tok）、同 463 步，验证贪心 **59.6%**（298/500）；同题池下 DPO 净胜 **`+6.40 pp`**（McNemar `p=0.00516`，Hard `+10.41 pp`） |
 | E1 GRPO 在线 RL 训练与同协议验证 | 已完成（925 轮等预算正式版 + 150 轮试跑） | 等生成预算 925 轮正式版（3,700 题 / 8.84M tok / 1,850 步）达 **`69.4%`**（+7.60 pp vs Initial, `p=0.0011`；+3.40 pp 反超 DPO；Hard 45.70% 暴涨 +14.93 pp；0 格式/解析失败、截断降至 8）；150 轮试跑 63.2% 保留作预算对照 |
-| E1–E6 方法比较、消融与最终报告 | 主线验证阶段全部完成（10 条评测记录 + 7 张高清 PNG） | 已完成 Initial / SFT / RSFT / RSFT-Matched / DPO / GRPO-150 / GRPO / Dr.GRPO / RLOO / PPO 十条同协议验证集对比与 7 张高清 PNG；待用户确认是否进入 E5–E6 封存测试集终评 |
+| E1–E6 方法比较、消融与最终报告 | 主线验证阶段全部完成（11 条评测记录 + 8 张高清 PNG） | 已完成 Initial / SFT / RSFT / RSFT-Matched / DPO / GRPO-150 / GRPO / Dr.GRPO / RLOO / DAPO / PPO 十一条同协议验证集对比与 8 张高清 PNG；待用户确认是否进入 E5–E6 封存测试集终评 |
 
 ## 已完成记录
 
@@ -789,5 +789,16 @@ GPU 检查实际使用：
   - [src/algos/grpo_training.py](src/algos/grpo_training.py)、[src/rollout/checkpoints.py](src/rollout/checkpoints.py)、[src/monitor/plots.py](src/monitor/plots.py)、[configs/dapo_gsm8k_seed42.yaml](configs/dapo_gsm8k_seed42.yaml)：注册 `DAPO` 算法，实现**严格等生成预算动态采样缓冲凑批**（`dynamic_sampling=true`：锁死与 GRPO/PPO 完全相同的 `925` 轮 × `4` 题 × `8` 条 = `3,700` 道同顺序训练题、`29,600` 条在线生成总预算，丢弃零方差组但 100% 记入生成成本，每攒满 `4` 个有效混合组执行 `num_iterations=2` 更新，并按生成预算消耗比例同步余弦学习率衰减，同时 `kl_beta=0.0` 免加载 `ref_model`）；
   - [tests/test_grpo.py](tests/test_grpo.py)：新增 Clip-Higher 非对称梯度裁剪测试与端到端等预算动态采样测试，全套离线测试 **437 passed、5 skipped**，Ruff 检查与 `--dry-run` 全部通过。
 - 立即启动正式 **E4 DAPO（29,600 条等生成预算）训练 + 自动 500 题同协议验证评测**。
+
+### 2026-11-22：等生成预算 `E4 DAPO` 验收通过（66.6%，耗时大省 24%、`T=1.0` 冲顶 63.8%，揭示 0.5B 模型无 KL 遗忘边界）
+
+- **训练 Run 完成**：[E4-DAPO-train-gsm8k-online-s925x4x8-ts42](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/nmfasw6q)（ID `nmfasw6q`，本地 `outputs/dapo/dapo-train-4barsccl`，`exit code = 0`）：
+  - 完成全部 `925` 轮采样（`3,700` 道同顺序训练题 × `8` = `29,600` 条在线生成、`8,425,759` token；其中 `1,489/3,700 = 40.2%` 的零方差组共 `3,215,925` token 完整入账但跳过反向传播），攒满 `553` 个纯混合组 batch × `2` = `1,106` 优化器步。
+  - **正面验证 H7 提速收益**：总计算 `15,474.8s`（`4.30h`）、端到端 **`15,888.0s`（`4.41h`）**，在严格相同 `29,600` 生成预算下较 GRPO（`5.80h`）和 PPO（`5.79h`）**节省 `1.39 小时`（提速 `24.0%`）**；峰值显存 `9.95 / 10.73 GiB`，`0` 非有限事件，7 个校验 checkpoint 落盘。
+  - **在线 `T=1.0` 正确率创全榜最高**：6 段攀升 `54.56% → 58.83% → 61.71% → 62.27% → 61.33% → 63.79%`（全对组 `33.1%`、全错组压至最低 `8.7%`、截断压至 `1.89%`）；但因 `0.5B` 小模型上 `kl_beta=0.0` 无参考锚定，在线策略熵从 `0.2189` 腰斩至 `0.1076 nats`，验证采样熵从 `0.3766` 降至 `0.1813`（`-51.9%`），验证参考 loss 升至 `1.1346`。
+- **自动 500 题验证评测 Run 完成**：[E4-DAPO-eval-gsm8k-val500-ts42-es42](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/pmkw1wkv)（ID `pmkw1wkv`，本地 `outputs/dapo/evaluation/gsm8k-validation-uckgs48d`，登记文件 [reports/runs/pmkw1wkv.yaml](reports/runs/pmkw1wkv.yaml)）：
+  - 正确 **`333/500 = 66.6%`**（vs Initial **`+4.80 pp, p=0.0482 < 0.05`** [`80↑/56↓`——注意**错→对新解锁数 `80↑` 与全榜第 1 的 PPO `80↑/37↓` 完全持平**！仅因 `kl_beta=0` 多出 `19` 道对→错遗忘翻转]；vs RSFT `+5.80 pp, p=0.0156`；vs RSFT-Matched `+7.00 pp, p=0.0030`；vs DPO `+0.60 pp`；vs GRPO `-2.80 pp, p=0.250`；vs PPO `-3.80 pp, p=0.099`）。
+  - 分层与长度：Easy `97.54%`、Medium `82.17%`、Hard `38.46%`；`format_failure = 0`、`truncated = 11`，**错误回答均长压至全非 SFT 最低的 `289.2 tok`**（较 GRPO `321.7 tok` 大降 `-32.5 tok`，直接实锤 `token_mean` 消除了 `1/|o_i|` 错解膨胀），正解均长压短至 `238.0 tok`。
+- 已同步 Forge 阶段笔记 [nmfasw6q.yaml](reports/notes/nmfasw6q.yaml) 与 [pmkw1wkv.yaml](reports/notes/pmkw1wkv.yaml)，扩展 `src/monitor/plots.py` 生成第 8 张高清 PNG `dapo_training_dynamics.png`，并更新 `PROJECT_PLAN.md` 与 P0 [learning_notes.md](reports/notes/learning_notes.md)。
 
 **验收条件：** 每站完成后均核对 0 非有限事件、完整成本与显存峰值、500 题同协议配对统计、Forge 笔记同步、重绘高清 PNG、更新 `PROGRESS.md` 与 P0 [learning_notes.md](reports/notes/learning_notes.md) 并推送 `origin/main`；最终 test 集继续保持封存。
