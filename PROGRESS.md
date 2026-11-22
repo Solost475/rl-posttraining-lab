@@ -31,7 +31,7 @@
 
 ## 当前任务与阶段
 
-当前任务：**新增 GRPO 家族主流进阶算法 `E4 DAPO`（等 `29,600` 在线生成预算，Forge `nmfasw6q` / `pmkw1wkv`）已圆满完成验收！DAPO 将训练总耗时从 `5.80h` 压降至 `4.41h`（提速 `24.0%`），把在线 `T=1.0` 正确率推至全榜第 1 `63.79%`，错解均长压至最低 `289.2 tok`，500 题贪心达 `66.6%`（`+4.80 pp vs Initial, p=0.048`，新解锁 `80↑` 道题追平冠军 PPO `80↑`），同时定量揭示了 `0.5B` 小模型套用 32B 论文 `kl_beta=0` 引发的 `-51.9%` 熵收缩与 `56↓` 遗忘翻转机制，完美验证并深化了假设 H7！至此全项目 11 次同协议验证评测（Initial → SFT → RSFT → RSFT-Matched → DPO → GRPO-150 → GRPO / Dr.GRPO / RLOO / DAPO / PPO）与 8 张高清 PNG 全部闭环，最终 test 集继续保持封存。**
+当前任务：**全项目 10 组严格受控正式验证评测（Initial → SFT → RSFT → RSFT-Matched → DPO → GRPO / Dr.GRPO / RLOO / DAPO / PPO）与 8 张高清 PNG 已全部对齐收口（早期预算不足的 600 题试跑 `GRPO-150` 已从对比注册表、图表与学习笔记中清理剔除，本地原始产物保留备查），最终 test 集继续保持封存。**
 
 | 部分 | 状态 | 验收依据或待完成事项 |
 | --- | --- | --- |
@@ -44,13 +44,13 @@
 | E0.3 Qwen2.5-0.5B-Instruct 冒烟测试 | 已完成 | 完整 GPU 报告 status=passed：128 个新增 token 正常 EOS，loss 有限，290 个梯度张量均有限且非零，未更新权重；范围为基础 HF 环境链路 |
 | E0.4 数据划分、验证器、贪心评测与 Initial 基线 | 已完成 | 500 题完整验证评测完成：309/500（61.8%），人工核对记录 60 条、验证器 122 项测试通过；最终测试集未访问 |
 | E0 补充：随机采样、Pass@k 与难度分组 | 已完成 | 500 题×8 次（T=1.0, top_k=0）完成：Pass@1/2/4/8 为 41.18%/57.28%/70.90%/81.40%，mixed 有效组 76.2%，固定难度分层已落盘并同步 Forge |
-| 阶段记录与 Forge 实验跟踪 | 已完成（Initial、SFT、采样池、RSFT、DPO） | 全部训练、采样池与同协议评测均已同步私有 Forge 并生成四方法对比总表 `experiments.csv` |
+| 阶段记录与 Forge 实验跟踪 | 已完成（Initial、SFT、采样池、RSFT、DPO） | 全部训练、采样池与同协议评测均已同步私有 Forge 并生成对比总表 `experiments.csv` |
 | E1 SFT 训练、监控与同协议验证 | 已完成（单seed配置） | seed42/1epoch/872步与完整500题评测均完成；SFT48.6% vs Initial61.8%，下降13.2个百分点，参考loss下降但任务表现变差，机制待诊断 |
 | E1 共享离线采样池与 RSFT 训练验证 | 已完成（单seed配置） | 6,973×4 采样池（8.52M token）与 5,346 题 RSFT（669 步）完成；验证贪心 60.8%（较同超参 SFT +12.2 pp，Easy 回升 +18.85 pp，格式失败归零） |
 | E1 DPO 训练、监控与同协议验证 | 已完成（单seed配置） | 复用 3,697 混合组对（`beta=0.1, lr=5e-7, 463步`），验证贪心 **66.0%**（超 Initial **+4.2 pp**、超 RSFT **+5.2 pp**，Hard 难题 **+7.69 pp**，无长度膨胀） |
 | E2 RSFT-Matched 同题池严格对照 | 已完成（单seed配置） | 同 3,697 混合题、同 `chosen`（1,089,194 tok）、同 463 步，验证贪心 **59.6%**（298/500）；同题池下 DPO 净胜 **`+6.40 pp`**（McNemar `p=0.00516`，Hard `+10.41 pp`） |
-| E1 GRPO 在线 RL 训练与同协议验证 | 已完成（925 轮等预算正式版 + 150 轮试跑） | 等生成预算 925 轮正式版（3,700 题 / 8.84M tok / 1,850 步）达 **`69.4%`**（+7.60 pp vs Initial, `p=0.0011`；+3.40 pp 反超 DPO；Hard 45.70% 暴涨 +14.93 pp；0 格式/解析失败、截断降至 8）；150 轮试跑 63.2% 保留作预算对照 |
-| E1–E6 方法比较、消融与最终报告 | 主线验证阶段全部完成（11 条评测记录 + 8 张高清 PNG） | 已完成 Initial / SFT / RSFT / RSFT-Matched / DPO / GRPO-150 / GRPO / Dr.GRPO / RLOO / DAPO / PPO 十一条同协议验证集对比与 8 张高清 PNG；待用户确认是否进入 E5–E6 封存测试集终评 |
+| E1 GRPO 在线 RL 训练与同协议验证 | 已完成（925 轮等预算正式版） | 等生成预算 925 轮正式版（3,700 题 / 8.84M tok / 1,850 步）达 **`69.4%`**（+7.60 pp vs Initial, `p=0.0011`；+3.40 pp 反超 DPO；Hard 45.70% 暴涨 +14.93 pp；0 格式/解析失败、截断降至 8）；早期 150 轮试跑已从正式对比库退役 |
+| E1–E6 方法比较、消融与最终报告 | 主线验证阶段全部完成（10 条正式评测记录 + 8 张高清 PNG） | 已完成 Initial / SFT / RSFT / RSFT-Matched / DPO / GRPO / Dr.GRPO / RLOO / DAPO / PPO 十组严格受控同协议验证集对比与 8 张高清 PNG；待用户确认是否进入 E5–E6 封存测试集终评 |
 
 ## 已完成记录
 
@@ -800,5 +800,12 @@ GPU 检查实际使用：
   - 正确 **`333/500 = 66.6%`**（vs Initial **`+4.80 pp, p=0.0482 < 0.05`** [`80↑/56↓`——注意**错→对新解锁数 `80↑` 与全榜第 1 的 PPO `80↑/37↓` 完全持平**！仅因 `kl_beta=0` 多出 `19` 道对→错遗忘翻转]；vs RSFT `+5.80 pp, p=0.0156`；vs RSFT-Matched `+7.00 pp, p=0.0030`；vs DPO `+0.60 pp`；vs GRPO `-2.80 pp, p=0.250`；vs PPO `-3.80 pp, p=0.099`）。
   - 分层与长度：Easy `97.54%`、Medium `82.17%`、Hard `38.46%`；`format_failure = 0`、`truncated = 11`，**错误回答均长压至全非 SFT 最低的 `289.2 tok`**（较 GRPO `321.7 tok` 大降 `-32.5 tok`，直接实锤 `token_mean` 消除了 `1/|o_i|` 错解膨胀），正解均长压短至 `238.0 tok`。
 - 已同步 Forge 阶段笔记 [nmfasw6q.yaml](reports/notes/nmfasw6q.yaml) 与 [pmkw1wkv.yaml](reports/notes/pmkw1wkv.yaml)，扩展 `src/monitor/plots.py` 生成第 8 张高清 PNG `dapo_training_dynamics.png`，并更新 `PROJECT_PLAN.md` 与 P0 [learning_notes.md](reports/notes/learning_notes.md)。
+
+### 2026-11-22：按用户要求剔除早期作废试跑记录 `GRPO-150`，收敛为 10 组严格可比正式实验
+
+- **完成内容**：早期 600 题 / 150 轮试跑 `GRPO-150`（评测 `gllenwu6` / 训练 `1ywve116`）因预算仅为正式离线采样池与在线 RL 的 1/6，不满足跨方法严格等预算对比原则，按用户指示从版本化评测注册表与汇报体系中正式退役：
+  - 移除 [reports/runs/gllenwu6.yaml](reports/runs/gllenwu6.yaml)、`reports/notes/gllenwu6.yaml`、`reports/notes/1ywve116.yaml`（本地被 Git 忽略的原始试跑目录 `outputs/grpo/grpo-train-bwjx0nb3` 原样保留于磁盘不删）；
+  - 清理 [src/monitor/plots.py](src/monitor/plots.py)、[tests/test_plots.py](tests/test_plots.py)、阶段笔记（[h4q6xteu.yaml](reports/notes/h4q6xteu.yaml)、[i6wum5gg.yaml](reports/notes/i6wum5gg.yaml)、[h688dbb3.yaml](reports/notes/h688dbb3.yaml)）及 P0 [learning_notes.md](reports/notes/learning_notes.md) 中的 `GRPO-150` 条目与试跑列；
+  - 重跑 `scripts/make_report.py`，重新导出 **10 条正式评测总表** `outputs/reports/experiments.csv`（`Initial`、`SFT`、`RSFT`、`RSFT-Matched`、`DPO`、`GRPO`、`Dr.GRPO`、`RLOO`、`DAPO`、`PPO`）与全部 **8 张 200-DPI 高清 PNG** 并完成视觉复核。
 
 **验收条件：** 每站完成后均核对 0 非有限事件、完整成本与显存峰值、500 题同协议配对统计、Forge 笔记同步、重绘高清 PNG、更新 `PROGRESS.md` 与 P0 [learning_notes.md](reports/notes/learning_notes.md) 并推送 `origin/main`；最终 test 集继续保持封存。

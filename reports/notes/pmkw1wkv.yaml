@@ -25,5 +25,5 @@ hypotheses_pending_verification:
 limitations:
 - 单 seed（42）；最终测试集继续保持封存。
 next_actions:
-- 更新 11 方法完整总表、8 张高清 PNG 与 P0 学习笔记，交付完整实验总结。
+- 更新 10 方法完整总表、8 张高清 PNG 与 P0 学习笔记，交付完整实验总结。
 owner_causal_conclusions: []

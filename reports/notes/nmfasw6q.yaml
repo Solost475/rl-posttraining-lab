@@ -15,5 +15,5 @@ hypotheses_pending_verification:
 limitations:
 - 单 seed（42）；四项 DAPO 改动（Clip-Higher + token_mean + kl_beta=0 + dynamic_sampling）联合启用，其中 kl_beta=0 与小模型容量的交互通过监控熵与验证 loss 定量定位。
 next_actions:
-- 同步 Forge 笔记，新增第 8 张高清 PNG（dapo_training_dynamics.png），更新 11 条评测总表与 P0 学习笔记。
+- 同步 Forge 笔记，新增第 8 张高清 PNG（dapo_training_dynamics.png），更新 10 条评测总表与 P0 学习笔记。
 owner_causal_conclusions: []

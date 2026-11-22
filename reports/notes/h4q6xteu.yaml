@@ -5,7 +5,7 @@ run_id: h4q6xteu
 source_training_run_id: i6wum5gg
 analysis_author: assistant
 interpretation_status: observations_and_testable_hypotheses_only
-objective: 在冻结 500 题验证集同协议下评测等生成预算正式 E1 GRPO 最终 checkpoint（step-001850），与 Initial、SFT、RSFT、RSFT-Matched、DPO 及前期 150 轮 GRPO 试跑做全面配对对比与统计检验。
+objective: 在冻结 500 题验证集同协议下评测等生成预算正式 E1 GRPO 最终 checkpoint（step-001850），与 Initial、SFT、RSFT、RSFT-Matched 及 DPO 做全面配对对比与统计检验。
 observations:
 - 最终 checkpoint（step-001850）完成 500/500 题同协议贪心评测：准确率 347/500 = 69.4%（95% Wilson CI [65.2%, 73.3%]），刷新全部已测方法新高。
 - 同题配对比较（全部 comparable=true，精确双侧 McNemar 检验）：
@@ -13,16 +13,15 @@ observations:
   - vs SFT（48.6%）：+20.80 pp（137↑ / 33↓，p = 2.9e-16）；
   - vs RSFT（60.8%）：+8.60 pp（85↑ / 42↓，p = 0.00017）；
   - vs RSFT-Matched（59.6%）：+9.80 pp（85↑ / 36↓，p = 9.8e-6）；
-  - vs GRPO-150 试跑（63.2%，600 题）：+6.20 pp（79↑ / 48↓，p = 0.00752 < 0.01）；
   - vs DPO（66.0%，3,697 题 / 8.52M 离线池）：+3.40 pp（70↑ / 53↓，p = 0.149）。
 - 按 E0.5 固定难度分层：
-  - Easy（122 题）：96.72%（118/122，与 Initial 96.72% 持平，较 GRPO-150 93.44% 完全恢复 +3.28 pp）；
+  - Easy（122 题）：96.72%（118/122，与 Initial 96.72% 持平）；
   - Medium（157 题）：81.53%（128/157，较 Initial +3.18 pp，与 DPO 82.17% 持平）；
   - Hard（221 题）：45.70%（101/221，较 Initial 30.77% 暴涨 +14.93 pp [55↑/22↓, p=0.00022]，较 RSFT-Matched 暴涨 +17.65 pp [p=5.3e-6]，较 DPO 38.46% 再高 +7.24 pp [46↑/30↓, p=0.085]）。
-- 结局与长度分布：format_failure = 0、parse_failure = 0、truncated 降至 8 题（非 SFT 全部方法最低，Initial 15 / DPO 14 / GRPO-150 20）；总体均长 287.9 tok、P95 降至 453.0 tok（与 DPO 454.1 一致）；正确回答均长 268.6 tok（未像 lr=2e-6 的 150 轮试跑那样被压短至 251.2），但错误回答均长 321.7 tok（错−对差 +53.1 tok，仍大于 DPO 的 +32.3 tok / 错解均长 298.9 tok）。
+- 结局与长度分布：format_failure = 0、parse_failure = 0、truncated 降至 8 题（非 SFT 全部方法最低，Initial 15 / DPO 14）；总体均长 287.9 tok、P95 降至 453.0 tok（与 DPO 454.1 一致）；正确回答均长 268.6 tok，但错误回答均长 321.7 tok（错−对差 +53.1 tok，仍大于 DPO 的 +32.3 tok / 错解均长 298.9 tok）。
 hypotheses_pending_verification:
 - 在 1:1 等生成 token 预算（8.84M vs 8.52M）和等训练题量（3,700 vs 3,697）下，在线 GRPO 以 69.4% 反超 DPO（66.0%），且核心优势集中在 Hard 难题（+7.24 pp），有力支持假设 H4。
-- 温和学习率（1e-6）配合长程 1,850 步消除了 150 轮激进 lr=2e-6 试跑中出现的 Easy 掉点与截断飙升，但标准 per_sequence（1/|o_i|）下错误回答均长（321.7 tok）仍高于 Initial（312.2）与 DPO（298.9），待同一 925 轮预算下的 Dr.GRPO（constant）消融正面检验 H5。
+- 温和学习率（1e-6）配合长程 1,850 步稳住了 Easy 基本盘并将截断压至 8 题，但标准 per_sequence（1/|o_i|）下错误回答均长（321.7 tok）仍高于 Initial（312.2）与 DPO（298.9），待同一 925 轮预算下的 Dr.GRPO（constant）消融正面检验 H5。
 limitations:
 - 单 seed（42）；对比 DPO（66.0%）的 +3.40 pp 整体差异在 500 题单 seed 下 p = 0.149（未达 0.05 阈值），后续可通过多 seed 或封存测试集（1,319 题）进一步提升检验功效。
 next_actions:

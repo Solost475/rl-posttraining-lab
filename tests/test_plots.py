@@ -56,7 +56,7 @@ def test_sort_registered_runs_follows_pipeline_order(tmp_path: Path) -> None:
     entries = [
         ({"id": "7", "algorithm": "GRPO", "display_label": "GRPO"}, rec),
         ({"id": "4", "algorithm": "DPO"}, rec),
-        ({"id": "6", "algorithm": "GRPO", "display_label": "GRPO-150"}, rec),
+        ({"id": "8", "algorithm": "GRPO", "display_label": "Dr.GRPO"}, rec),
         ({"id": "2", "algorithm": "RSFT"}, rec),
         ({"id": "5", "algorithm": "CustomAlgo"}, rec),
         ({"id": "1", "algorithm": "Initial"}, rec),
@@ -72,8 +72,8 @@ def test_sort_registered_runs_follows_pipeline_order(tmp_path: Path) -> None:
         "RSFT",
         "RSFT-Matched",
         "DPO",
-        "GRPO-150",
         "GRPO",
+        "Dr.GRPO",
         "CustomAlgo",
     ]
 
