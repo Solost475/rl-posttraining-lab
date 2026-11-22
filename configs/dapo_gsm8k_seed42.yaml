@@ -1,0 +1,54 @@
+# E4 DAPO（ByteDance Seed 2025）：GRPO 家族四合一进阶版（同步正面检验假设 H7）
+# 与 E1 GRPO / E3 Dr.GRPO / E3 RLOO / E4 PPO 严格 1:1 等在线生成预算对齐：
+# 锁死 925 轮采样 × 4 题 × 8 条 = 3,700 道相同洗牌顺序训练题、29,600 条在线生成（~8.8M token）！
+# 四项核心改进：
+# 1. Clip-Higher：非对称裁剪 [1 - 0.2, 1 + 0.28]，保护低概率推理好词不被过早截断；
+# 2. Token-Level PG Loss：length_norm=token_mean + 保留 use_std_norm=true（兼顾消除 1/|o_i| 错解膨胀与 1/σ 难题放大）；
+# 3. Remove KL：kl_beta=0.0，解除初始模型束缚并省去每步 ref_model 前向耗时；
+# 4. Equal-Budget Dynamic Sampling：dynamic_sampling=true，丢弃全对/全错零方差组（真实采样成本 100% 入账），
+#    仅缓冲凑齐 4 道有效混合组（32 条轨迹）才执行梯度更新，避免单题噪声并聚焦有效信号（验证 H7）。
+evaluation_config: eval_gsm8k.yaml
+tracking_config: forge.yaml
+stage: E4
+algorithm: DAPO
+training_seed: 42
+
+prompts_per_step: 4
+group_size: 8
+rollout_steps: 925
+max_new_tokens: 512
+temperature: 1.0
+top_p: 1.0
+top_k: 0
+
+advantage_mode: group_mean
+use_std_norm: true
+length_norm: token_mean
+update_signs: both
+filter_zero_variance: true
+dynamic_sampling: true
+clip_eps: 0.2
+clip_eps_high: 0.28
+kl_beta: 0.0
+num_iterations: 2
+
+learning_rate: 0.000001
+max_sequence_length: 1024
+weight_decay: 0.01
+max_grad_norm: 1.0
+warmup_ratio: 0.05
+gradient_checkpointing: true
+optimizer_foreach: false
+ref_model_offload_to_cpu: true
+checkpoint_every_steps: 150
+upload_checkpoint_weights: false
+
+monitoring:
+  evaluate_on_start: true
+  validation_every_steps: 100
+  validation_limit: null
+  generation_every_steps: 100
+  generation_examples: 4
+  diagnostics_every_steps: 20
+  entropy_tokens_per_batch: 8
+  final_evaluation: true

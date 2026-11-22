@@ -31,7 +31,7 @@
 
 ## 当前任务与阶段
 
-当前任务：**`1 → 2 → 3` 全量 925 轮顺序推进全部圆满收官！第 1 步 `GRPO-925 Pass@k`（`Pass@8 = 88.2%`）、第 2 步 `E3 Dr.GRPO`（`67.0%`）+ `E3 RLOO`（`66.6%`）、第 3 步 `E4 PPO`（Forge `hwbw4ib1` / `h688dbb3`，`70.4%` = `352/500`，突破 70% 大关刷新全链路最高纪录！）全部在严格统一预算（`925` 轮 / `3,700` 未筛选题 × `G=8` ≈ `8.7–8.9M` token / `1,850` 步 / `seed=42` / `lr=1e-6` / `kl_beta=0.02`）下完成验收！四种在线 RL 全线超越离线 DPO（`66.0%`）与 Initial（`61.8%`），其中 PPO 以零额外显存/耗时开销（峰值 `9.96/10.71 GiB`、`5.79h`）成为首个单 seed 统计显著击败等预算 DPO（`+4.40 pp, p=0.0280`）的方法，并在 Easy（`98.36%`）、Medium（`89.81%`）与回答紧凑度（P95 `421.5 tok`）三项登顶全榜第一，与标准 GRPO（`69.4%`，Hard `45.70%` 第一）形成完美机制互补！最终 test（GSM8K 1,319 题、MATH-500）继续保持封存，等待用户决定是否进入 E5/E6 终评收尾。**
+当前任务：**按用户最新选定增加 GRPO 家族主流进阶算法 `E4 DAPO`（ByteDance Seed 2025：Clip-Higher `[0.8, 1.28]` + `token_mean` [保留 `1/σ`] + `kl_beta = 0.0` + 严格等 `29,600` 生成预算动态采样缓冲凑批，同步正面验证假设 H7），在完全相同的 `3,700` 道训练题 × `G=8`（`~8.8M` token）预算下与 `GRPO（69.4%）` 及 `PPO（70.4%）` 展开终极对决！最终 test 集继续保持封存。**
 
 | 部分 | 状态 | 验收依据或待完成事项 |
 | --- | --- | --- |
@@ -781,5 +781,13 @@ GPU 检查实际使用：
 3. ✅ `E4 PPO`（L2 归一化 Value Head + GAE `γ=1.0, λ=1.0`）925 轮正式训练 + 500 题验证评测完成（**`70.4%` 全链路第 1**）。
 
 **下一步可选阶段（待用户决策）：** 方案冻结后是否推进 E5–E6（关键优胜方法如 PPO / GRPO / DPO 补种子检验，或加 `--final` 解封 GSM8K `test` 1,319 题与 `MATH-500` 执行唯一一次最终盲测）。最终 test 集在用户明确指示前继续严格封存。
+
+### 2026-11-22：扩展实现等生成预算 `E4 DAPO`（Clip-Higher + Token-Mean + 去KL + 动态采样凑批）并启动正式训练
+
+- 按用户选择新增 GRPO 家族工业界核心进阶算法 **DAPO**：
+  - [src/algos/grpo.py](src/algos/grpo.py)：扩展 `compute_grpo_loss` 支持非对称 `clip_eps_high`（Clip-Higher `[1 - ε_low, 1 + ε_high]`）与分项 `clip_low_fraction / clip_high_fraction` 监控；
+  - [src/algos/grpo_training.py](src/algos/grpo_training.py)、[src/rollout/checkpoints.py](src/rollout/checkpoints.py)、[src/monitor/plots.py](src/monitor/plots.py)、[configs/dapo_gsm8k_seed42.yaml](configs/dapo_gsm8k_seed42.yaml)：注册 `DAPO` 算法，实现**严格等生成预算动态采样缓冲凑批**（`dynamic_sampling=true`：锁死与 GRPO/PPO 完全相同的 `925` 轮 × `4` 题 × `8` 条 = `3,700` 道同顺序训练题、`29,600` 条在线生成总预算，丢弃零方差组但 100% 记入生成成本，每攒满 `4` 个有效混合组执行 `num_iterations=2` 更新，并按生成预算消耗比例同步余弦学习率衰减，同时 `kl_beta=0.0` 免加载 `ref_model`）；
+  - [tests/test_grpo.py](tests/test_grpo.py)：新增 Clip-Higher 非对称梯度裁剪测试与端到端等预算动态采样测试，全套离线测试 **437 passed、5 skipped**，Ruff 检查与 `--dry-run` 全部通过。
+- 立即启动正式 **E4 DAPO（29,600 条等生成预算）训练 + 自动 500 题同协议验证评测**。
 
 **验收条件：** 每站完成后均核对 0 非有限事件、完整成本与显存峰值、500 题同协议配对统计、Forge 笔记同步、重绘高清 PNG、更新 `PROGRESS.md` 与 P0 [learning_notes.md](reports/notes/learning_notes.md) 并推送 `origin/main`；最终 test 集继续保持封存。

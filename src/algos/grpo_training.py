@@ -55,7 +55,7 @@ from rewards.verifier import load_verifier_config, verify_response
 from rollout import hf_backend
 from rollout.hf_backend import generate_grouped, load_initial, read_initial_manifest
 
-VALID_RL_ALGORITHMS = frozenset({"GRPO", "Dr.GRPO", "RLOO"})
+VALID_RL_ALGORITHMS = frozenset({"GRPO", "Dr.GRPO", "RLOO", "DAPO"})
 
 
 @dataclass(frozen=True)
@@ -94,6 +94,8 @@ class GRPOConfig:
     upload_checkpoint_weights: bool
     optimizer_foreach: bool = False
     ref_model_offload_to_cpu: bool = True
+    clip_eps_high: float | None = None
+    dynamic_sampling: bool = False
     monitoring: SFTMonitoringConfig = field(default_factory=SFTMonitoringConfig)
 
     def __post_init__(self) -> None:
@@ -151,9 +153,16 @@ class GRPOConfig:
             or not 0 <= self.warmup_ratio < 1
         ):
             raise ValueError("Invalid numeric range in GRPOConfig")
+        if self.clip_eps_high is not None and (
+            type(self.clip_eps_high) not in (int, float)
+            or not math.isfinite(self.clip_eps_high)
+            or self.clip_eps_high <= 0
+        ):
+            raise ValueError("clip_eps_high must be a finite positive number or None")
         for name in (
             "use_std_norm",
             "filter_zero_variance",
+            "dynamic_sampling",
             "gradient_checkpointing",
             "upload_checkpoint_weights",
             "optimizer_foreach",
@@ -619,6 +628,11 @@ def run_grpo(
             phase = "training"
             optimizer_step = 0
             last_metrics: dict[str, Any] = {}
+            summary["dynamic_update_batches"] = 0
+            summary["discarded_zero_variance_groups"] = 0
+            buffered_groups: list[
+                tuple[list[tuple[list[int], list[int]]], list[float]]
+            ] = []
 
             for rollout_step in range(1, planned_rollout_steps + 1):
                 step_started = perf_counter()
@@ -730,18 +744,62 @@ def run_grpo(
                     rollout_log_file.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 rollout_log_file.flush()
 
-                # 按需过滤零方差组（E4 消融），否则保留整批。
+                # 按需过滤零方差组（E4 消融）或执行等生成预算 DAPO 动态采样缓冲凑批。
+                is_final = rollout_step == planned_rollout_steps
                 flat_advantages = advantages_2d.reshape(-1)
-                if config.filter_zero_variance:
-                    active_indices = [
-                        idx
-                        for idx, g_idx in enumerate(seq_group_indices)
-                        if not bool(zero_var_mask[g_idx].item())
-                    ]
-                else:
-                    active_indices = list(range(len(sequences)))
+                update_batches: list[
+                    tuple[list[tuple[list[int], list[int]]], list[float]]
+                ] = []
 
-                skipped_step = len(active_indices) == 0
+                if config.dynamic_sampling:
+                    summary["discarded_zero_variance_groups"] += int(
+                        zero_var_mask.sum().item()
+                    )
+                    for g_idx, is_zv in enumerate(zero_var_mask.tolist()):
+                        if not is_zv:
+                            g_seqs = [
+                                sequences[i]
+                                for i, grp in enumerate(seq_group_indices)
+                                if grp == g_idx
+                            ]
+                            g_advs = [
+                                float(flat_advantages[i].item())
+                                for i, grp in enumerate(seq_group_indices)
+                                if grp == g_idx
+                            ]
+                            buffered_groups.append((g_seqs, g_advs))
+                    while len(buffered_groups) >= config.prompts_per_step or (
+                        is_final and len(buffered_groups) > 0
+                    ):
+                        chunk = buffered_groups[: config.prompts_per_step]
+                        del buffered_groups[: config.prompts_per_step]
+                        b_seqs = [seq for g_s, _ in chunk for seq in g_s]
+                        b_advs = [adv for _, g_a in chunk for adv in g_a]
+                        update_batches.append((b_seqs, b_advs))
+                else:
+                    if config.filter_zero_variance:
+                        summary["discarded_zero_variance_groups"] += int(
+                            zero_var_mask.sum().item()
+                        )
+                        active_indices = [
+                            idx
+                            for idx, g_idx in enumerate(seq_group_indices)
+                            if not bool(zero_var_mask[g_idx].item())
+                        ]
+                    else:
+                        active_indices = list(range(len(sequences)))
+                    if active_indices:
+                        update_batches.append(
+                            (
+                                [sequences[i] for i in active_indices],
+                                [
+                                    float(flat_advantages[i].item())
+                                    for i in active_indices
+                                ],
+                            )
+                        )
+
+                skipped_step = len(update_batches) == 0
                 old_seconds = 0.0
                 ref_seconds = 0.0
                 update_seconds = 0.0
@@ -749,6 +807,7 @@ def run_grpo(
                 iter_pg_losses: list[float] = []
                 iter_kls: list[float] = []
                 iter_clip_fracs: list[float] = []
+                iter_clip_high_fracs: list[float] = []
                 iter_ratio_means: list[float] = []
                 iter_ratio_maxs: list[float] = []
                 iter_ratio_mins: list[float] = []
@@ -759,197 +818,241 @@ def run_grpo(
                 if skipped_step:
                     summary["skipped_zero_variance_steps"] += 1
                 else:
-                    active_sequences = [sequences[i] for i in active_indices]
-                    active_advantages = [
-                        float(flat_advantages[i].item()) for i in active_indices
-                    ]
+                    for active_sequences, active_advantages in update_batches:
+                        summary["dynamic_update_batches"] += 1
 
-                    # 3) 计算采样快照 old_logprobs（micro_batch_size=1 对齐训练精度）
-                    _synchronize(device)
-                    old_t0 = perf_counter()
-                    old_logps_list, old_in_toks = _compute_batch_logprobs_no_grad(
-                        model,
-                        active_sequences,
-                        max_sequence_length=config.max_sequence_length,
-                        temperature=config.temperature,
-                        device=device,
-                    )
-                    _synchronize(device)
-                    old_seconds = perf_counter() - old_t0
-                    summary["old_logprobs_seconds_total"] += old_seconds
-                    summary["input_tokens_forward"] += old_in_toks
-
-                    # 4) 可选计算冻结参考模型 ref_logprobs（支持 CPU 卸载省显存）
-                    ref_logps_list: list[torch.Tensor] | None = None
-                    if ref_model is not None and config.kl_beta > 0.0:
+                        # 3) 计算采样快照 old_logprobs（micro_batch_size=1 对齐训练精度）
                         _synchronize(device)
-                        ref_t0 = perf_counter()
-                        if config.ref_model_offload_to_cpu and device.type == "cuda":
-                            torch.cuda.empty_cache()
-                            ref_model.to(device)
-                        try:
-                            ref_logps_list, ref_in_toks = (
-                                _compute_batch_logprobs_no_grad(
-                                    ref_model,
-                                    active_sequences,
-                                    max_sequence_length=config.max_sequence_length,
-                                    temperature=config.temperature,
-                                    device=device,
-                                )
-                            )
-                        finally:
+                        old_t0 = perf_counter()
+                        old_logps_list, old_in_toks = _compute_batch_logprobs_no_grad(
+                            model,
+                            active_sequences,
+                            max_sequence_length=config.max_sequence_length,
+                            temperature=config.temperature,
+                            device=device,
+                        )
+                        _synchronize(device)
+                        batch_old_sec = perf_counter() - old_t0
+                        old_seconds += batch_old_sec
+                        summary["old_logprobs_seconds_total"] += batch_old_sec
+                        summary["input_tokens_forward"] += old_in_toks
+
+                        # 4) 可选计算冻结参考模型 ref_logprobs（支持 CPU 卸载省显存）
+                        ref_logps_list: list[torch.Tensor] | None = None
+                        if ref_model is not None and config.kl_beta > 0.0:
+                            _synchronize(device)
+                            ref_t0 = perf_counter()
                             if (
                                 config.ref_model_offload_to_cpu
                                 and device.type == "cuda"
                             ):
-                                ref_model.to("cpu")
                                 torch.cuda.empty_cache()
-                        _synchronize(device)
-                        ref_seconds = perf_counter() - ref_t0
-                        summary["ref_logprobs_seconds_total"] += ref_seconds
-                        summary["input_tokens_forward"] += ref_in_toks
-
-                    # 5) 执行 num_iterations 轮策略梯度更新（逐条精确累积梯度）
-                    num_active = len(active_sequences)
-                    total_active_resp_tokens = sum(
-                        min(
-                            len(comp_ids),
-                            config.max_sequence_length - len(p_ids),
-                        )
-                        for p_ids, comp_ids in active_sequences
-                    )
-                    model.train()
-                    for _iter_idx in range(config.num_iterations):
-                        _synchronize(device)
-                        upd_t0 = perf_counter()
-                        optimizer.zero_grad(set_to_none=True)
-
-                        loss_acc = 0.0
-                        pg_acc = 0.0
-                        kl_weighted_sum = 0.0
-                        clip_weighted_sum = 0.0
-                        ratio_weighted_sum = 0.0
-                        approx_kl_weighted_sum = 0.0
-                        entropy_weighted_sum = 0.0
-                        tok_total = 0
-                        r_max = float("-inf")
-                        r_min = float("inf")
-                        nonfinite_loss = False
-
-                        for seq_idx, (p_ids, comp_ids) in enumerate(active_sequences):
-                            input_ids, attention_mask, labels = _build_sequence_tensors(
-                                p_ids,
-                                comp_ids,
-                                max_sequence_length=config.max_sequence_length,
-                                device=device,
-                            )
-                            summary["input_tokens_forward"] += int(input_ids.numel())
-                            with _autocast_context(device):
-                                logits = model(
-                                    input_ids=input_ids, attention_mask=attention_mask
-                                ).logits
-                            policy_lp, valid_mask, entropy = (
-                                grpo.compute_per_token_logprobs(
-                                    logits,
-                                    labels,
-                                    temperature=config.temperature,
-                                    compute_entropy=True,
+                                ref_model.to(device)
+                            try:
+                                ref_logps_list, ref_in_toks = (
+                                    _compute_batch_logprobs_no_grad(
+                                        ref_model,
+                                        active_sequences,
+                                        max_sequence_length=config.max_sequence_length,
+                                        temperature=config.temperature,
+                                        device=device,
+                                    )
                                 )
-                            )
-                            del logits
-                            seq_toks = int(valid_mask.sum().item())
-                            summary["supervised_tokens_forward"] += seq_toks
+                            finally:
+                                if (
+                                    config.ref_model_offload_to_cpu
+                                    and device.type == "cuda"
+                                ):
+                                    ref_model.to("cpu")
+                                    torch.cuda.empty_cache()
+                            _synchronize(device)
+                            batch_ref_sec = perf_counter() - ref_t0
+                            ref_seconds += batch_ref_sec
+                            summary["ref_logprobs_seconds_total"] += batch_ref_sec
+                            summary["input_tokens_forward"] += ref_in_toks
 
-                            old_lp = old_logps_list[seq_idx].unsqueeze(0).to(device)
-                            ref_lp = (
-                                ref_logps_list[seq_idx].unsqueeze(0).to(device)
-                                if ref_logps_list is not None
-                                else None
+                        # 5) 执行 num_iterations 轮策略梯度更新（逐条精确累积梯度）
+                        num_active = len(active_sequences)
+                        total_active_resp_tokens = sum(
+                            min(
+                                len(comp_ids),
+                                config.max_sequence_length - len(p_ids),
                             )
-                            adv_t = torch.tensor(
-                                [active_advantages[seq_idx]],
-                                dtype=torch.float32,
-                                device=device,
-                            )
-                            seq_loss, seq_metrics = grpo.compute_grpo_loss(
-                                policy_lp,
-                                old_lp,
-                                valid_mask,
-                                adv_t,
-                                ref_logprobs=ref_lp,
-                                clip_eps=config.clip_eps,
-                                kl_beta=config.kl_beta,
-                                length_norm=config.length_norm,
-                                constant_norm_length=config.max_new_tokens,
-                            )
-                            if not torch.isfinite(seq_loss).item():
-                                nonfinite_loss = True
-                                summary["nonfinite_loss_events"] += 1
-                                break
+                            for p_ids, comp_ids in active_sequences
+                        )
+                        model.train()
+                        for iter_idx in range(config.num_iterations):
+                            _synchronize(device)
+                            upd_t0 = perf_counter()
+                            optimizer.zero_grad(set_to_none=True)
 
-                            # 按所选长度归一化口径精确加权，使逐序列反传等价于整批求导。
-                            if config.length_norm == "token_mean":
-                                weight = seq_toks / float(total_active_resp_tokens)
-                            else:
-                                weight = 1.0 / float(num_active)
-                            (seq_loss * weight).backward()
+                            loss_acc = 0.0
+                            pg_acc = 0.0
+                            kl_weighted_sum = 0.0
+                            clip_weighted_sum = 0.0
+                            clip_high_weighted_sum = 0.0
+                            ratio_weighted_sum = 0.0
+                            approx_kl_weighted_sum = 0.0
+                            entropy_weighted_sum = 0.0
+                            tok_total = 0
+                            r_max = float("-inf")
+                            r_min = float("inf")
+                            nonfinite_loss = False
 
-                            loss_acc += seq_metrics["loss"] * weight
-                            pg_acc += seq_metrics["pg_loss"] * weight
-                            kl_weighted_sum += seq_metrics["kl_mean"] * seq_toks
-                            clip_weighted_sum += seq_metrics["clip_fraction"] * seq_toks
-                            ratio_weighted_sum += seq_metrics["ratio_mean"] * seq_toks
-                            approx_kl_weighted_sum += (
-                                seq_metrics["approx_kl_old_new"] * seq_toks
-                            )
-                            if entropy is not None:
-                                entropy_weighted_sum += float(
-                                    (entropy * valid_mask.float()).sum().item()
+                            for seq_idx, (p_ids, comp_ids) in enumerate(
+                                active_sequences
+                            ):
+                                input_ids, attention_mask, labels = (
+                                    _build_sequence_tensors(
+                                        p_ids,
+                                        comp_ids,
+                                        max_sequence_length=config.max_sequence_length,
+                                        device=device,
+                                    )
                                 )
-                            tok_total += seq_toks
-                            r_max = max(r_max, seq_metrics["ratio_max"])
-                            r_min = min(r_min, seq_metrics["ratio_min"])
+                                summary["input_tokens_forward"] += int(
+                                    input_ids.numel()
+                                )
+                                with _autocast_context(device):
+                                    logits = model(
+                                        input_ids=input_ids,
+                                        attention_mask=attention_mask,
+                                    ).logits
+                                policy_lp, valid_mask, entropy = (
+                                    grpo.compute_per_token_logprobs(
+                                        logits,
+                                        labels,
+                                        temperature=config.temperature,
+                                        compute_entropy=True,
+                                    )
+                                )
+                                del logits
+                                seq_toks = int(valid_mask.sum().item())
+                                summary["supervised_tokens_forward"] += seq_toks
 
-                        if nonfinite_loss:
+                                old_lp = old_logps_list[seq_idx].unsqueeze(0).to(device)
+                                ref_lp = (
+                                    ref_logps_list[seq_idx].unsqueeze(0).to(device)
+                                    if ref_logps_list is not None
+                                    else None
+                                )
+                                adv_t = torch.tensor(
+                                    [active_advantages[seq_idx]],
+                                    dtype=torch.float32,
+                                    device=device,
+                                )
+                                seq_loss, seq_metrics = grpo.compute_grpo_loss(
+                                    policy_lp,
+                                    old_lp,
+                                    valid_mask,
+                                    adv_t,
+                                    ref_logprobs=ref_lp,
+                                    clip_eps=config.clip_eps,
+                                    clip_eps_high=config.clip_eps_high,
+                                    kl_beta=config.kl_beta,
+                                    length_norm=config.length_norm,
+                                    constant_norm_length=config.max_new_tokens,
+                                )
+                                if not torch.isfinite(seq_loss).item():
+                                    nonfinite_loss = True
+                                    summary["nonfinite_loss_events"] += 1
+                                    break
+
+                                # 按所选长度归一化口径精确加权，使逐序列反传等价于整批求导。
+                                if config.length_norm == "token_mean":
+                                    weight = seq_toks / float(total_active_resp_tokens)
+                                else:
+                                    weight = 1.0 / float(num_active)
+                                (seq_loss * weight).backward()
+
+                                loss_acc += seq_metrics["loss"] * weight
+                                pg_acc += seq_metrics["pg_loss"] * weight
+                                kl_weighted_sum += seq_metrics["kl_mean"] * seq_toks
+                                clip_weighted_sum += (
+                                    seq_metrics["clip_fraction"] * seq_toks
+                                )
+                                clip_high_weighted_sum += (
+                                    seq_metrics["clip_high_fraction"] * seq_toks
+                                )
+                                ratio_weighted_sum += (
+                                    seq_metrics["ratio_mean"] * seq_toks
+                                )
+                                approx_kl_weighted_sum += (
+                                    seq_metrics["approx_kl_old_new"] * seq_toks
+                                )
+                                if entropy is not None:
+                                    entropy_weighted_sum += float(
+                                        (entropy * valid_mask.float()).sum().item()
+                                    )
+                                tok_total += seq_toks
+                                r_max = max(r_max, seq_metrics["ratio_max"])
+                                r_min = min(r_min, seq_metrics["ratio_min"])
+
+                            if nonfinite_loss:
+                                optimizer.zero_grad(set_to_none=True)
+                                raise RuntimeError("Non-finite GRPO loss detected")
+
+                            grad_norm = float(
+                                torch.nn.utils.clip_grad_norm_(
+                                    model.parameters(), config.max_grad_norm
+                                ).item()
+                            )
+                            if not math.isfinite(grad_norm):
+                                summary["nonfinite_gradient_events"] += 1
+                                optimizer.zero_grad(set_to_none=True)
+                                raise RuntimeError(
+                                    "Non-finite GRPO gradient norm detected"
+                                )
+
+                            if config.dynamic_sampling:
+                                # 按已消耗的在线生成预算比例同步余弦学习率，确保 29,600 条预算结束时平滑衰减到位。
+                                budget_progress_step = (
+                                    rollout_step - 1
+                                ) * config.num_iterations + iter_idx
+                                optimizer.param_groups[0]["lr"] = (
+                                    config.learning_rate
+                                    * _lr_multiplier(
+                                        budget_progress_step,
+                                        planned_optimizer_steps,
+                                        warmup_steps,
+                                    )
+                                )
+                            optimizer.step()
+                            # 更新完立即释放 ~2 GiB 梯度显存，避免在下一轮 Rollout 与 ref_model 搬上 GPU 时叠加峰值。
                             optimizer.zero_grad(set_to_none=True)
-                            raise RuntimeError("Non-finite GRPO loss detected")
+                            if not config.dynamic_sampling:
+                                scheduler.step()
+                            optimizer_step += 1
+                            summary["optimizer_steps"] = optimizer_step
+                            if grad_norm > config.max_grad_norm:
+                                summary["gradient_clipped_steps"] += 1
 
-                        grad_norm = float(
-                            torch.nn.utils.clip_grad_norm_(
-                                model.parameters(), config.max_grad_norm
-                            ).item()
-                        )
-                        if not math.isfinite(grad_norm):
-                            summary["nonfinite_gradient_events"] += 1
-                            optimizer.zero_grad(set_to_none=True)
-                            raise RuntimeError("Non-finite GRPO gradient norm detected")
+                            _synchronize(device)
+                            iter_sec = perf_counter() - upd_t0
+                            update_seconds += iter_sec
+                            summary["policy_update_seconds_total"] += iter_sec
 
-                        optimizer.step()
-                        # 更新完立即释放 ~2 GiB 梯度显存，避免在下一轮 Rollout 与 ref_model 搬上 GPU 时叠加峰值。
-                        optimizer.zero_grad(set_to_none=True)
-                        scheduler.step()
-                        optimizer_step += 1
-                        summary["optimizer_steps"] = optimizer_step
-                        if grad_norm > config.max_grad_norm:
-                            summary["gradient_clipped_steps"] += 1
-
-                        _synchronize(device)
-                        iter_sec = perf_counter() - upd_t0
-                        update_seconds += iter_sec
-                        summary["policy_update_seconds_total"] += iter_sec
-
-                        iter_losses.append(loss_acc)
-                        iter_pg_losses.append(pg_acc)
-                        iter_kls.append(kl_weighted_sum / max(1, tok_total))
-                        iter_clip_fracs.append(clip_weighted_sum / max(1, tok_total))
-                        iter_ratio_means.append(ratio_weighted_sum / max(1, tok_total))
-                        iter_ratio_maxs.append(r_max)
-                        iter_ratio_mins.append(r_min)
-                        iter_approx_kls.append(
-                            approx_kl_weighted_sum / max(1, tok_total)
-                        )
-                        iter_entropies.append(entropy_weighted_sum / max(1, tok_total))
-                        iter_grad_norms.append(grad_norm)
+                            iter_losses.append(loss_acc)
+                            iter_pg_losses.append(pg_acc)
+                            iter_kls.append(kl_weighted_sum / max(1, tok_total))
+                            iter_clip_fracs.append(
+                                clip_weighted_sum / max(1, tok_total)
+                            )
+                            iter_clip_high_fracs.append(
+                                clip_high_weighted_sum / max(1, tok_total)
+                            )
+                            iter_ratio_means.append(
+                                ratio_weighted_sum / max(1, tok_total)
+                            )
+                            iter_ratio_maxs.append(r_max)
+                            iter_ratio_mins.append(r_min)
+                            iter_approx_kls.append(
+                                approx_kl_weighted_sum / max(1, tok_total)
+                            )
+                            iter_entropies.append(
+                                entropy_weighted_sum / max(1, tok_total)
+                            )
+                            iter_grad_norms.append(grad_norm)
 
                 summary["rollout_steps_completed"] = rollout_step
                 summary["completed_compute_seconds"] = (
@@ -1019,6 +1122,8 @@ def run_grpo(
                             "train/kl_mean": sum(iter_kls) / len(iter_kls),
                             "train/clip_fraction": sum(iter_clip_fracs)
                             / len(iter_clip_fracs),
+                            "train/clip_high_fraction": sum(iter_clip_high_fracs)
+                            / len(iter_clip_high_fracs),
                             "train/ratio_mean": sum(iter_ratio_means)
                             / len(iter_ratio_means),
                             "train/ratio_max": max(iter_ratio_maxs),
@@ -1036,7 +1141,6 @@ def run_grpo(
                     )
                 step_metrics.update(system_metrics(run_dir, device))
 
-                is_final = rollout_step == planned_rollout_steps
                 monitor_metrics = monitor.run(model, step=rollout_step, final=is_final)
                 if monitor_metrics:
                     step_metrics.update(monitor_metrics)

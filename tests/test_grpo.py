@@ -409,3 +409,135 @@ def test_run_grpo_cpu_end_to_end_with_monitoring_and_checkpoints(
     assert verified["algorithm"] == "GRPO"
     assert verified["optimizer_step"] == 2
     assert verified["provenance"]["prompt_template"] == eval_cfg.prompt_template
+
+
+def test_dapo_clip_higher_and_equal_budget_dynamic_sampling(tmp_path: Path) -> None:
+    """验证 DAPO 两大新增机制：① Clip-Higher 非对称裁剪 [0.8, 1.28]；② 等生成预算动态采样凑批。"""
+    mask = torch.tensor([[True, True], [True, True]])
+    old_lp = torch.zeros((2, 2))
+    # seq0 (A=+1): ratio = [1.25, 1.35] -> 在 clip_eps_high=0.28 下，1.25 不被裁剪、1.35 被裁剪！
+    # seq1 (A=-1): ratio = [0.75, 0.85] -> 在 clip_eps=0.20 下，0.75 被裁剪、0.85 不被裁剪！
+    pol_lp = torch.log(torch.tensor([[1.25, 1.35], [0.75, 0.85]])).requires_grad_(True)
+    adv = torch.tensor([1.0, -1.0])
+
+    loss, metrics = compute_grpo_loss(
+        pol_lp,
+        old_lp,
+        mask,
+        adv,
+        clip_eps=0.2,
+        clip_eps_high=0.28,
+        kl_beta=0.0,
+        length_norm="token_mean",
+    )
+    loss.backward()
+    assert pol_lp.grad is not None
+    assert float(pol_lp.grad[0, 0].item()) < 0.0  # ratio=1.25 <= 1.28, 保留正梯度！
+    assert abs(float(pol_lp.grad[0, 1].item())) == 0.0  # ratio=1.35 > 1.28, 被裁剪！
+    assert abs(float(pol_lp.grad[1, 0].item())) == 0.0  # ratio=0.75 < 0.80, 被裁剪！
+    assert float(pol_lp.grad[1, 1].item()) > 0.0  # ratio=0.85 >= 0.80, 保留负梯度！
+    assert math.isclose(metrics["clip_high_fraction"], 0.25, rel_tol=1e-6)
+    assert math.isclose(metrics["clip_low_fraction"], 0.25, rel_tol=1e-6)
+    assert math.isclose(metrics["clip_fraction"], 0.50, rel_tol=1e-6)
+
+    # 端到端检验 DAPO 等预算动态缓冲凑批（prompts_per_step=2, rollout_steps=2, 共 4 题 × 2 条 = 8 生成）：
+    # 第 1 步：1 题混合 + 1 题全错 -> 仅缓冲 1 组（不足 2 组，跳过更新）；
+    # 第 2 步：1 题混合 + 1 题全对 -> 凑齐 2 个有效混合组，触发 1 批 × 2 次迭代 = 2 个 optimizer_step！
+    dapo_cfg = load_grpo_config(PROJECT_ROOT / "configs" / "dapo_gsm8k_seed42.yaml")
+    dapo_cfg = replace(
+        dapo_cfg,
+        tracking_config=None,
+        prompts_per_step=2,
+        group_size=2,
+        rollout_steps=2,
+        max_new_tokens=8,
+        num_iterations=2,
+        gradient_checkpointing=False,
+        checkpoint_every_steps=0,
+        monitoring=SFTMonitoringConfig(
+            evaluate_on_start=False,
+            validation_every_steps=0,
+            generation_every_steps=0,
+            final_evaluation=False,
+        ),
+    )
+
+    from algos.sft_data import load_training_split
+    from eval.gsm8k import load_evaluation_config
+    from rewards.verifier import extract_reference_answer
+
+    eval_cfg = load_evaluation_config(dapo_cfg.evaluation_config)
+    _, train_rows = load_training_split(eval_cfg.data_manifest)
+    answers_by_prefix = {
+        row["question"][:40]: extract_reference_answer(row["answer"])
+        for row in train_rows[:4]
+    }
+
+    def _tiny_loader(
+        _manifest_path: Path,
+    ) -> tuple[dict[str, Any], Any, Qwen2ForCausalLM]:
+        tiny_cfg = Qwen2Config(
+            vocab_size=32,
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=1,
+            num_attention_heads=2,
+            num_key_value_heads=2,
+            bos_token_id=1,
+            eos_token_id=1,
+        )
+        return {}, _TinyTokenizer(), Qwen2ForCausalLM(tiny_cfg)
+
+    step_Box = {"s": 0}
+
+    def _dapo_rollout(
+        _tok: Any, _model: Any, prompts: list[str], _cfg: Any, _device: torch.device
+    ) -> list[list[dict[str, Any]]]:
+        step_Box["s"] += 1
+        groups: list[list[dict[str, Any]]] = []
+        for p_idx, prompt in enumerate(prompts):
+            ref_ans = next(
+                ans for prefix, ans in answers_by_prefix.items() if prefix in prompt
+            )
+            if p_idx == 0:
+                texts = [f"\\boxed{{{ref_ans}}}", "\\boxed{-999999}"]  # mixed
+            elif step_Box["s"] == 1:
+                texts = ["\\boxed{-999999}", "\\boxed{-999999}"]  # all wrong
+            else:
+                texts = [f"\\boxed{{{ref_ans}}}", f"\\boxed{{{ref_ans}}}"]  # all right
+            groups.append(
+                [
+                    {
+                        "generated_text": t,
+                        "truncated": False,
+                        "completion_token_ids": [5, 6, 7, 1],
+                    }
+                    for t in texts
+                ]
+            )
+        return groups
+
+    summary = run_grpo(
+        dapo_cfg,
+        tmp_path / "dapo_out",
+        limit=4,
+        max_steps=2,
+        model_loader=_tiny_loader,
+        rollout_fn=_dapo_rollout,
+    )
+    assert summary["status"] == "completed"
+    assert summary["algorithm"] == "DAPO"
+    assert summary["rollout_generations_total"] == 8  # 全部 8 条生成完整记账
+    assert summary["zero_variance_rollout_tokens_total"] == 16  # 2 个零方差组完整入账
+    assert summary["discarded_zero_variance_groups"] == 2
+    assert summary["dynamic_update_batches"] == 1  # 凑满 2 个混合组触发 1 批更新
+    assert summary["optimizer_steps"] == 2  # 1 批 × num_iterations=2
+    assert summary["skipped_zero_variance_steps"] == 1  # 第 1 步仅缓冲未更新
+
+    ckpt = read_checkpoint(
+        Path(summary["run_directory"])
+        / summary["final_checkpoint"]
+        / "checkpoint.json",
+        PROJECT_ROOT / "data" / "initial_model.json",
+    )
+    assert ckpt["algorithm"] == "DAPO"

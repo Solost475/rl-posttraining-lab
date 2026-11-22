@@ -218,18 +218,19 @@ def compute_grpo_loss(
     *,
     ref_logprobs: torch.Tensor | None = None,
     clip_eps: float = 0.2,
+    clip_eps_high: float | None = None,
     kl_beta: float = 0.04,
     length_norm: LengthNormMode = "per_sequence",
     constant_norm_length: int | None = None,
 ) -> tuple[torch.Tensor, dict[str, float]]:
-    """计算 GRPO / RLOO / Dr.GRPO 代理目标损失（含 PPO-Clip 与可选 Schulman k3 KL）。
+    """计算 GRPO / RLOO / Dr.GRPO / DAPO 代理目标损失（支持 Clip-Higher 非对称裁剪与可选 k3 KL）。
 
     核心公式：
       ρ_{i,t} = exp(log π_θ(o_{i,t}) - log π_old(o_{i,t}))
-      L_pg(i,t) = -min( ρ_{i,t} · A_i,  clip(ρ_{i,t}, 1-ε, 1+ε) · A_i )
+      L_pg(i,t) = -min( ρ_{i,t} · A_i,  clip(ρ_{i,t}, 1-ε_low, 1+ε_high) · A_i )
       L_tot(i,t) = L_pg(i,t) + β · KL_k3(π_θ || π_ref)
 
-    长度归一化口径（对应假设 H5 / E3 消融）：
+    长度归一化口径（对应假设 H5 / E3 消融 / DAPO）：
       - ``"per_sequence"``（标准 GRPO）：每条序列先除以自身长度 ``|o_i|``，再跨序列求均值；
         缺点是正优势偏好短回答、负优势稀释长错回答的惩罚。
       - ``"constant"``（Dr.GRPO）：每条序列除以固定常数 ``constant_norm_length``（如 ``max_new_tokens``），
@@ -251,6 +252,14 @@ def compute_grpo_loss(
         or clip_eps <= 0
     ):
         raise ValueError("clip_eps must be a finite positive number")
+    if clip_eps_high is not None and (
+        type(clip_eps_high) is bool
+        or not isinstance(clip_eps_high, (int, float))
+        or not math.isfinite(clip_eps_high)
+        or clip_eps_high <= 0
+    ):
+        raise ValueError("clip_eps_high must be a finite positive number or None")
+    upper_clip_eps = float(clip_eps) if clip_eps_high is None else float(clip_eps_high)
     if (
         type(kl_beta) is bool
         or not isinstance(kl_beta, (int, float))
@@ -283,7 +292,7 @@ def compute_grpo_loss(
         log_ratio, min=-LOG_RATIO_CLAMP, max=LOG_RATIO_CLAMP
     )
     ratio = torch.exp(clamped_log_ratio)
-    clipped_ratio = torch.clamp(ratio, 1.0 - float(clip_eps), 1.0 + float(clip_eps))
+    clipped_ratio = torch.clamp(ratio, 1.0 - float(clip_eps), 1.0 + upper_clip_eps)
 
     adv = advantages.detach().float().unsqueeze(1)
     surr1 = ratio * adv
@@ -311,11 +320,13 @@ def compute_grpo_loss(
     kl_mean = (kl_per_token * mask_f).sum() / total_tokens
 
     with torch.no_grad():
-        # 严格判定“确实被 clip 且触发了悲观下界（surr2 < surr1）”的 token 比例。
-        is_clipped = ((ratio < 1.0 - float(clip_eps)) & (adv < 0.0)) | (
-            (ratio > 1.0 + float(clip_eps)) & (adv > 0.0)
-        )
+        # 严格判定“确实被 clip 且触发了悲观下界（surr2 < surr1）”的 token 比例（支持非对称 Clip-Higher）。
+        clipped_low = (ratio < 1.0 - float(clip_eps)) & (adv < 0.0)
+        clipped_high = (ratio > 1.0 + upper_clip_eps) & (adv > 0.0)
+        is_clipped = clipped_low | clipped_high
         clip_fraction = (is_clipped.float() * mask_f).sum() / total_tokens
+        clip_low_fraction = (clipped_low.float() * mask_f).sum() / total_tokens
+        clip_high_fraction = (clipped_high.float() * mask_f).sum() / total_tokens
         valid_ratios = ratio[response_mask.bool()]
         approx_kl_old_new = (
             (torch.exp(-clamped_log_ratio) + clamped_log_ratio - 1.0) * mask_f
@@ -326,6 +337,8 @@ def compute_grpo_loss(
         "pg_loss": float(pg_loss.detach().item()),
         "kl_mean": float(kl_mean.detach().item()),
         "clip_fraction": float(clip_fraction.item()),
+        "clip_low_fraction": float(clip_low_fraction.item()),
+        "clip_high_fraction": float(clip_high_fraction.item()),
         "ratio_mean": float(valid_ratios.mean().item()),
         "ratio_max": float(valid_ratios.max().item()),
         "ratio_min": float(valid_ratios.min().item()),
