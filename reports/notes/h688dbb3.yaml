@@ -1,0 +1,32 @@
+stage: E4
+algorithm: PPO
+job_type: eval
+run_id: h688dbb3
+source_training_run_id: hwbw4ib1
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在冻结 500 题验证集同协议下评测 E4 PPO（925 轮，step-001850），完成 SFT → RSFT → DPO → GRPO / Dr.GRPO / RLOO → PPO 全主线同预算终极对比。
+observations:
+- 完成 500/500 题同协议贪心评测：准确率达 352/500 = 70.4%（95% Wilson CI [66.3%, 74.2%]），突破 70% 大关并刷新全链路 10 次评测最高纪录！
+- 同题配对比较（全部 comparable=true，精确双侧 McNemar）：
+  - vs Initial（61.8%）：+8.60 pp（80↑ / 37↓，p = 8.72e-5 < 0.0001，强统计显著）；
+  - vs SFT（48.6%）：+21.80 pp（144↑ / 35↓，p = 6.67e-17）；
+  - vs RSFT（60.8%）：+9.60 pp（84↑ / 36↓，p = 1.39e-5）；
+  - vs RSFT-Matched（59.6%）：+10.80 pp（86↑ / 32↓，p = 6.90e-7）；
+  - vs DPO（66.0%，同 ~8.5M 预算）：+4.40 pp（57↑ / 35↓，p = 0.0280 < 0.05，首个单 seed 统计显著超越等预算 DPO 的在线 RL 方法！）；
+  - vs GRPO-150（63.2%）：+7.20 pp（70↑ / 34↓，p = 0.000534）；
+  - vs RLOO（66.6%）：+3.80 pp（66↑ / 47↓，p = 0.0900；Medium 层 +8.28 pp, p = 0.0295）；
+  - vs Dr.GRPO（67.0%）：+3.40 pp（57↑ / 40↓，p = 0.1038）；
+  - vs GRPO-925（69.4%）：+1.00 pp（60↑ / 55↓，p = 0.7093；Medium 层 PPO 净胜 +8.28 pp [25↑/12↓, p = 0.0470]，Hard 层 GRPO 45.70% vs PPO 41.18% [32↑/42↓, p = 0.295]）。
+- 按 E0.5 固定难度分层：
+  - Easy（122 题）：98.36%（120/122，与 Dr.GRPO、RLOO 并列全榜第 1！）；
+  - Medium（157 题）：89.81%（141/157，全榜第 1！较 Initial +11.46 pp [p = 0.0051]，较 GRPO +8.28 pp [p = 0.0470]）；
+  - Hard（221 题）：41.18%（91/221，全榜第 2，较 Initial +10.41 pp [48↑/25↓, p = 0.0095]，超越 DPO/RLOO 38.46% 与 Dr.GRPO 35.75%，仅次于带 1/σ 难题放大的标准 GRPO 45.70%）。
+- 结局与长度分布：format_failure = 0、parse_failure = 1、truncated = 10（非 SFT 仅次于 GRPO 的 8 题）；总均长 275.7 tok、P95 = 421.5 tok（非 SFT 全榜最紧凑！），正确均长 257.4 tok、错误均长 303.9 tok（错−对差 +46.5 tok），验证采样熵 0.3122（验证 loss 0.8394）。
+hypotheses_pending_verification:
+- PPO 与 GRPO 在同等 925 轮单卡预算下总分处于同一第一梯队（70.4% vs 69.4%），但呈现鲜明机制互补：PPO 依靠逐状态价值基线 V_φ(s_t)（EV 升至 0.233）把 Easy（98.4%）与 Medium（89.8%）推至极致且生成的思维链最精炼（P95 421.5 tok）；GRPO 则依靠组内 1/σ 归一化在极低通过率的 Hard 题上保持微弱优势（45.7% vs 41.2%）。
+limitations:
+- 单 seed（42）；最终 GSM8K test（1,319 题）与 MATH-500 仍按规定保持封存，留待冻结方案后执行 --final 终评。
+next_actions:
+- 更新 10 方法总表、高清图表与 P0 学习笔记，向用户汇报 1→2→3 完整对比结果，待用户确认是否进入 E5/E6 封存测试集终评。
+owner_causal_conclusions: []

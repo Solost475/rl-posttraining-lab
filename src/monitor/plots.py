@@ -904,6 +904,151 @@ def plot_grpo_training_dynamics(
     return output_path
 
 
+def plot_ppo_training_dynamics(
+    metrics_jsonl: Path,
+    output_path: Path,
+    *,
+    smooth_window: int | None = None,
+) -> Path:
+    """图 7：PPO Actor-Critic 训练动态（左：在线采样奖励与 Critic 解释方差；右：价值损失与 KL）。"""
+    _apply_clean_style()
+    steps: list[int] = []
+    rewards: list[float] = []
+    evs: list[float] = []
+    v_losses: list[float] = []
+    kls: list[float] = []
+    last_row: dict[str, Any] = {}
+
+    with metrics_jsonl.open(encoding="utf-8") as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if "train/rollout_step" not in row or "train/explained_variance" not in row:
+                continue
+            last_row = row
+            steps.append(int(row["train/rollout_step"]))
+            rewards.append(100.0 * float(row["train/reward_mean"]))
+            evs.append(float(row["train/explained_variance"]))
+            v_losses.append(float(row.get("train/value_loss", 0.0)))
+            kls.append(float(row.get("train/kl_mean", 0.0)))
+
+    if not steps:
+        raise ValueError(f"No PPO training step records found in {metrics_jsonl}")
+
+    effective_window = (
+        smooth_window
+        if smooth_window is not None
+        else max(15, min(35, len(steps) // 25))
+    )
+
+    fig, (ax_left, ax_right) = plt.subplots(1, 2, figsize=(12.2, 4.7), dpi=200)
+
+    # 左图：在线采样奖励（%）与 Critic 解释方差（Explained Variance）
+    rew_ma = _moving_average(rewards, effective_window)
+    ev_ma = _moving_average(evs, effective_window)
+    ax_left.plot(steps, rewards, color="#CCB974", alpha=0.18, linewidth=0.8)
+    l1 = ax_left.plot(
+        steps,
+        rew_ma,
+        color="#B09B3B",
+        linewidth=2.3,
+        label=f"Online Reward % (MA-{effective_window})",
+    )
+    ax_left.set_xlabel("Rollout Step (4 prompts × 8 rollouts / step)", fontsize=10.2)
+    ax_left.set_ylabel("Online Sample Reward (%)", fontsize=10.5, color="#8C7A2B")
+    ax_left.tick_params(axis="y", labelcolor="#8C7A2B")
+    ax_left.set_ylim(25, 85)
+    ax_left.set_title(
+        "Online Reward & Critic Explained Variance", fontsize=11.5, fontweight="bold"
+    )
+
+    ax_ev = ax_left.twinx()
+    ax_ev.spines["top"].set_visible(False)
+    ax_ev.grid(False)
+    ax_ev.axhline(0.0, color="#888888", linestyle=":", linewidth=1.0)
+    l2 = ax_ev.plot(
+        steps,
+        ev_ma,
+        color="#2E8B57",
+        linewidth=2.1,
+        linestyle="--",
+        label=f"Critic Explained Variance (MA-{effective_window})",
+    )
+    ax_ev.set_ylabel("Explained Variance (EV)", fontsize=10.5, color="#2E8B57")
+    ax_ev.tick_params(axis="y", labelcolor="#2E8B57")
+    ax_ev.set_ylim(-0.08, 0.38)
+    lines_l = l1 + l2
+    ax_left.legend(
+        lines_l,
+        [ln.get_label() for ln in lines_l],
+        loc="lower right",
+        frameon=True,
+        framealpha=0.92,
+        fontsize=8.6,
+    )
+
+    # 右图：Critic Value MSE Loss 与 Schulman k3 KL
+    vl_ma = _moving_average(v_losses, effective_window)
+    kl_ma = _moving_average(kls, effective_window)
+    r1 = ax_right.plot(
+        steps,
+        vl_ma,
+        color="#4C72B0",
+        linewidth=2.2,
+        label=f"Critic Value Loss (MA-{effective_window})",
+    )
+    ax_right.set_xlabel("Rollout Step", fontsize=10.2)
+    ax_right.set_ylabel("Value Loss (0.5 · MSE)", fontsize=10.5, color="#4C72B0")
+    ax_right.tick_params(axis="y", labelcolor="#4C72B0")
+    ax_right.set_title(
+        "Critic Value Loss & KL Divergence", fontsize=11.5, fontweight="bold"
+    )
+
+    ax_kl = ax_right.twinx()
+    ax_kl.spines["top"].set_visible(False)
+    ax_kl.grid(False)
+    r2 = ax_kl.plot(
+        steps,
+        kl_ma,
+        color="#C44E52",
+        linewidth=2.1,
+        linestyle="--",
+        label=f"Schulman k3 KL (MA-{effective_window})",
+    )
+    ax_kl.set_ylabel("Per-Token KL (nats)", fontsize=10.5, color="#C44E52")
+    ax_kl.tick_params(axis="y", labelcolor="#C44E52")
+    lines_r = r1 + r2
+    ax_right.legend(
+        lines_r,
+        [ln.get_label() for ln in lines_r],
+        loc="center right",
+        frameon=True,
+        framealpha=0.92,
+        fontsize=8.6,
+    )
+
+    total_steps = steps[-1]
+    total_gens = last_row.get("cost/rollout_generations")
+    total_opt_steps = last_row.get("train/optimizer_step")
+    subtitle_parts = [f"{total_steps:,} Rollout Steps"]
+    if isinstance(total_gens, (int, float)) and total_gens > 0:
+        subtitle_parts.append(f"{int(total_gens):,} Generations")
+    if isinstance(total_opt_steps, (int, float)) and total_opt_steps > 0:
+        subtitle_parts.append(f"{int(total_opt_steps):,} Opt Steps")
+    fig.suptitle(
+        f"E4 PPO Actor-Critic Dynamics ({', '.join(subtitle_parts)})",
+        fontsize=12.2,
+        fontweight="bold",
+        y=0.98,
+    )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.subplots_adjust(top=0.84, wspace=0.34)
+    fig.savefig(output_path, dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return output_path
+
+
 def generate_report_plots(
     entries: Sequence[tuple[dict[str, Any], EvaluationRecord]],
     plots_dir: Path,
@@ -912,6 +1057,7 @@ def generate_report_plots(
     difficulty_map: dict[str, str] | None = None,
     dpo_metrics_jsonl: Path | None = None,
     grpo_metrics_jsonl: Path | None = None,
+    ppo_metrics_jsonl: Path | None = None,
 ) -> dict[str, Path]:
     """一键生成当前已登记实验的全部 PNG 图表并返回文件路径字典。"""
     generated: dict[str, Path] = {}
@@ -963,6 +1109,12 @@ def generate_report_plots(
         generated["grpo_training_dynamics"] = plot_grpo_training_dynamics(
             grpo_metrics_jsonl,
             plots_dir / "grpo_training_dynamics.png",
+        )
+
+    if ppo_metrics_jsonl is not None and ppo_metrics_jsonl.exists():
+        generated["ppo_training_dynamics"] = plot_ppo_training_dynamics(
+            ppo_metrics_jsonl,
+            plots_dir / "ppo_training_dynamics.png",
         )
 
     return generated

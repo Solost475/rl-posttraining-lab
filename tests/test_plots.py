@@ -158,6 +158,23 @@ def test_generate_report_plots_creates_all_five_pngs(tmp_path: Path) -> None:
         "\n".join(json.dumps(r) for r in grpo_rows) + "\n", encoding="utf-8"
     )
 
+    ppo_metrics = tmp_path / "ppo_metrics.jsonl"
+    ppo_rows = [
+        {
+            "train/rollout_step": step,
+            "train/optimizer_step": step * 2,
+            "cost/rollout_generations": step * 32,
+            "train/reward_mean": 0.5 + 0.02 * step,
+            "train/explained_variance": 0.02 * step,
+            "train/value_loss": 0.12 - 0.003 * step,
+            "train/kl_mean": 0.005 * step,
+        }
+        for step in range(1, 10)
+    ]
+    ppo_metrics.write_text(
+        "\n".join(json.dumps(r) for r in ppo_rows) + "\n", encoding="utf-8"
+    )
+
     plots_dir = tmp_path / "plots"
     generated = generate_report_plots(
         entries,
@@ -166,6 +183,7 @@ def test_generate_report_plots_creates_all_five_pngs(tmp_path: Path) -> None:
         difficulty_map=diff_map,
         dpo_metrics_jsonl=dpo_metrics,
         grpo_metrics_jsonl=grpo_metrics,
+        ppo_metrics_jsonl=ppo_metrics,
     )
     assert set(generated) == {
         "overall_accuracy",
@@ -174,6 +192,7 @@ def test_generate_report_plots_creates_all_five_pngs(tmp_path: Path) -> None:
         "initial_pass_at_k",
         "dpo_training_dynamics",
         "grpo_training_dynamics",
+        "ppo_training_dynamics",
     }
     for path in generated.values():
         assert path.exists()

@@ -246,6 +246,9 @@ def main() -> None:
         grpo_metrics = _find_training_metrics_jsonl(
             entries, algorithm="GRPO", subdir="grpo"
         )
+        ppo_metrics = _find_training_metrics_jsonl(
+            entries, algorithm="PPO", subdir="ppo"
+        )
         generated_plots = generate_report_plots(
             entries,
             args.plots_dir,
@@ -253,6 +256,7 @@ def main() -> None:
             difficulty_map=difficulty_map,
             dpo_metrics_jsonl=dpo_metrics,
             grpo_metrics_jsonl=grpo_metrics,
+            ppo_metrics_jsonl=ppo_metrics,
         )
 
     print(f"Recorded experiments: {len(overview)}")

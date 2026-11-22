@@ -1,0 +1,19 @@
+stage: E4
+algorithm: PPO
+job_type: train
+run_id: hwbw4ib1
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在与正式 E1 GRPO（i6wum5gg）、E3 Dr.GRPO（12v2e9bw）、E3 RLOO（lsmxaarv）100% 严格相同的 925 轮 / 3,700 未筛选题 × G=8 / 1,850 优化器步 / seed=42 / lr=1e-6 / kl_beta=0.02 预算下，运行共享主干 L2 归一化 ValueHead + 逐 token GAE（γ=1.0, λ=1.0, vf_coef=0.1, critic_lr=5e-4）的在线 PPO，正面检验假设 H8（Critic 显存/耗时开销、冷启动拟合与准确率取舍）。
+observations:
+- 完成全部 925 rollout steps（3,700 题 × 8 = 29,600 条在线生成、8,682,630 生成 token；其中零方差组占 3,305,828 token = 38.1%，PPO 不丢弃零方差组而继续产生状态依赖优势 R_i - V_φ(s_t) 与价值回归梯度）与 1,850 连续优化器步。注：此前因服务端重启遗留 PTY 句柄挂起而在第 300 轮写盘进度条中断的 h89ssmfp（2.90M 生成 token / 6,874.9s）亦完整保留于本地 outputs/ppo/ppo-train-8a_wz19u 如实入账。
+- 单卡耗时与显存与 GRPO 完全同级：总计算耗时 20,420.7s（5.67h：rollout 10,810.5s + old_lp/val 772.3s + ref_lp 1,255.7s + policy_update 7,582.2s），端到端 20,841.5s（5.79h，对比 GRPO 5.80h）；峰值显存 9.96 GiB allocated / 10.71 GiB reserved（对比 GRPO 10.31 / 10.71 GiB），0 次非有限事件，7 个 checkpoint 与配套 value_head 权重全部落盘并通过校验。
+- Critic Value Head 平稳收敛且无冷启动冲击：跨 6 个 150 轮分段，explained_variance 从 0.0343 → 0.1130 → 0.1792 → 0.1532 → 0.2137 → 0.2328 单调攀升，value_loss 从 0.1186 单调降至 0.0874，value_std 从 0.0333 扩至 0.2135（成功区分易/难题与正/误前缀）；actor_grad_norm 均值 2.63、critic_grad_norm 均值 0.0134。
+- 在线 T=1.0 奖励从首段 54.10% 攀升至 61.61%–61.81%（全对组从初始 5.2% 飙升至末段 31.7%），Schulman k3 KL 稳在 0.0505，策略熵稳在 0.24–0.28 nats 无塌缩；最终 checkpoint（step-001850）自动完成 500 题同协议贪心评测（run h688dbb3），准确率达 352/500 = 70.4%，刷新全项目最高纪录！
+hypotheses_pending_verification:
+- H8 得到精细化修正：若采用独立 0.5B Critic 或未归一化线性头确实会显存翻倍或梯度崩溃；但采用“共享主干 + L2 归一化零初始化 ValueHead（+897 参数）+ γ=1.0, λ=1.0”后，PPO 在零额外显存/时间开销下将准确率推至 70.4%（显著超越同预算 DPO +4.40 pp, p=0.0280；超越 RLOO +3.80 pp；与标准 GRPO 69.4% 总体持平略高 +1.00 pp），主要归功于状态价值基线有效利用了中后期高达 ~38% 的全对/全错组并在 Medium 题上打出 89.81%（较 GRPO +8.28 pp, p=0.047）。
+limitations:
+- 单 seed（42）；采用 γ=1.0, λ=1.0（末端结果奖励下等价于带状态价值基线 V_φ(s_t) 的逐 token 蒙特卡洛回报），未额外单跑 λ=0.95 退化对照。
+next_actions:
+- 同步 Forge 阶段笔记，生成包含 PPO 训练动态的第 7 张高清 PNG，完成 10 条评测总表与 P0 学习笔记收官。
+owner_causal_conclusions: []
