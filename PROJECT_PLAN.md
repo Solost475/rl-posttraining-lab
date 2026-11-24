@@ -8,7 +8,7 @@
 
 ## 1. 项目概述
 
-**一句话描述：** 在单张 RTX 5070 Ti（16GB）上，以 `Qwen2.5-0.5B-Instruct`（Initial）为共同起点，在 GSM8K（及后续扩展 MATH）上系统跑通并对比 **Initial 基线（贪心 + 采样 `Pass@k`）→ SFT → RSFT → DPO → RLOO / GRPO → PPO** 后训练全链路；亲手实现并逐行拆解各方法的核心公式、采样与掩码细节、机制消融与训练监控，解释每一步为什么涨点或掉点。
+**一句话描述：** 在单张 RTX 5070 Ti（16GB）上，以 `Qwen2.5-0.5B-Instruct`（Initial）为共同起点，在 GSM8K（及后续扩展 MATH）上系统跑通并对比 **Initial 基线（贪心 + 采样 `Pass@k`）→ SFT → RSFT → DPO → RLOO / GRPO / DAPO → PPO** 后训练全链路；采用原生 PyTorch 白盒实现（AI 编写代码 + 逐行带读拆解，不依赖黑盒 Trainer 调包），深入剖析各方法的核心公式、采样与掩码细节、机制消融与训练监控，解释每一步为什么涨点或掉点。
 
 **最终成果：**
 
@@ -72,9 +72,9 @@
 | 主模型 | `Qwen2.5-0.5B-Instruct`（约 4.94 亿参数），全参数微调，FP32 主权重 + bf16 计算 |
 | 可选规模验证 | `Qwen2.5-1.5B-Instruct` + LoRA（核心结论完成后按时间选做） |
 | 生成后端 | 批量左填充 HF SDPA 生成引擎（实测 `1,906 tok/s`，峰值约 `1.7 GiB`）；vLLM 可选扩展 |
-| 训练与依赖栈 | `uv` 锁定 Python 3.12、`torch 2.14.1+cu132`、`transformers 5.20.2`；核心算法自写，TRL 仅作数值对照 |
+| 训练与依赖栈 | `uv` 锁定 Python 3.12、`torch 2.14.1+cu132`、`transformers 5.20.2`；原生 PyTorch 白盒实现（非黑盒 Trainer 调包，TRL 仅作数值对照） |
 | 实验跟踪与复盘 | 本地不可变 JSON/JSONL + 私有 Forge（W&B SDK）+ 双栏 HTML 复核页 + [learning_notes.md](reports/notes/learning_notes.md) |
-| 代码协作模式 | **带读模式**：高可读中文注释正式实现 + 离线单元测试先行 → 真实 GPU 运行 → 逐行拆解公式映射与面试考点 |
+| 代码协作模式 | **AI 白盒编写 + 带读模式**：基础设施与核心算法均由 AI 助手编写高可读中文注释实现与单测（非用户手写代码），用户把控实验设计/公平预算并结合真实 GPU 运行逐行拆解公式映射与面试考点 |
 
 ---
 

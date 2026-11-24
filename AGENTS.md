@@ -47,7 +47,7 @@ Manage the entire project with Git (`main` as the default branch) and synchroniz
 
 ## Experiment Integrity & Collaboration
 
-Keep the shared Initial checkpoint and evaluation protocol consistent. Reserve test-set access for explicit final evaluation (`--final`). Record generation costs, including discarded samples; never invent results. Preserve the plan's owner-written core algorithms and scientific conclusions; agents primarily handle infrastructure unless explicitly delegated otherwise. Never commit credentials.
+Keep the shared Initial checkpoint and evaluation protocol consistent. Reserve test-set access for explicit final evaluation (`--final`). Record generation costs, including discarded samples; never invent results. Code in this repository (both infrastructure and core post-training algorithms) is AI-implemented in readable, white-box PyTorch with concise Chinese comments rather than handwritten by the user; do not assume or claim the user handwrote the codebase, and keep implementations transparent for line-by-line code walkthroughs while the user directs experimental design, budget alignment, manual verification, and conclusions. Never commit credentials.
 
 ## Experiment Tracking
 
