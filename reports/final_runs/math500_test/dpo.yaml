@@ -1,0 +1,308 @@
+schema_version: 1
+id: local-6dbafb6c153a
+forge_run_id: final-6dbafb6c153a49d6
+forge_url: https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/final-6dbafb6c153a49d6
+name: E6-DPO-final-math500_test-n500-ts42-es42
+stage: E6
+benchmark: math500_test
+verifier_kind: math500_symbolic
+algorithm: DPO
+job_type: final_eval
+evaluation_scope: final_test
+provisional: false
+training_seed: 42
+evaluation_seed: 42
+source_training_run_id: yb7jnxxk
+source_validation_run_id: kwkfd54g
+evaluation_parameters:
+  seed: 42
+  batch_size: 16
+  max_new_tokens: 1024
+  prompt_template: '{question}
+
+    Reason step by step and put your final answer in \boxed{}.'
+  absolute_tolerance: 1/1000000
+  do_sample: false
+  padding_side: left
+protocol_fingerprint: e0bb54ac72c7662d2778781d77672d1e1936037d1178f64c370ae9d7ca2a1856
+source:
+  summary: outputs/final_eval/math500_test/math500_test-dpo-c6bnojfu/final_test-20261204T103302.815210Z.json
+  samples: outputs/final_eval/math500_test/math500_test-dpo-c6bnojfu/samples.jsonl
+  summary_sha256: 6dbafb6c153a49d69fb4f1081fe0f8935f583fd8ab20e6dd267279adec67a9d3
+  samples_sha256: 4107c3503861c78f7a334606b29d8c94dc4be3b6ee2b2445df1bcf0dcd90f02f
+model:
+  id: Qwen/Qwen2.5-0.5B-Instruct
+  revision: e05e3a38428194ea2d818c8f57556e38730357c8095b381da0182126120a4c45
+  initial_revision: 7ae557604adf67be50417f59c2c2f167def9a775
+statistics:
+  examples: 500
+  correct: 162
+  greedy_accuracy: 0.324
+  accuracy_95pct_wilson:
+  - 0.2844552822318157
+  - 0.3662284856106508
+  interval_scope: descriptive_single_run_not_method_difference_or_cross_seed_variance
+  percentile_method: linear_position_p_times_n_minus_1
+  length:
+    count: 500
+    total: 279676
+    mean: 559.352
+    median: 490.5
+    p90: 1024.0
+    p95: 1024.0
+    min: 108
+    max: 1024
+  generation_seconds: 534.3594176869956
+  elapsed_seconds: 537.0023808650003
+  outcomes:
+  - outcome: correct
+    count: 162
+    fraction: 0.324
+    length:
+      count: 162
+      total: 63592
+      mean: 392.5432098765432
+      median: 360.0
+      p90: 608.0
+      p95: 765.6999999999999
+      min: 108
+      max: 935
+    generation_seconds: 121.25170131284976
+    token_cost_fraction: 0.2273773938414451
+    time_cost_fraction: 0.22691038521917417
+  - outcome: incorrect
+    count: 258
+    fraction: 0.516
+    length:
+      count: 258
+      total: 134164
+      mean: 520.015503875969
+      median: 495.0
+      p90: 833.5
+      p95: 866.3
+      min: 138
+      max: 1017
+    generation_seconds: 254.1157671666127
+    token_cost_fraction: 0.47971223844734623
+    time_cost_fraction: 0.4755521447840611
+  - outcome: format_failure
+    count: 0
+    fraction: 0.0
+    length:
+      count: 0
+      total: 0
+      mean: null
+      median: null
+      p90: null
+      p95: null
+      min: null
+      max: null
+    generation_seconds: 0
+    token_cost_fraction: 0.0
+    time_cost_fraction: 0.0
+  - outcome: parse_failure
+    count: 0
+    fraction: 0.0
+    length:
+      count: 0
+      total: 0
+      mean: null
+      median: null
+      p90: null
+      p95: null
+      min: null
+      max: null
+    generation_seconds: 0
+    token_cost_fraction: 0.0
+    time_cost_fraction: 0.0
+  - outcome: truncated
+    count: 80
+    fraction: 0.16
+    length:
+      count: 80
+      total: 81920
+      mean: 1024
+      median: 1024.0
+      p90: 1024.0
+      p95: 1024.0
+      min: 1024
+      max: 1024
+    generation_seconds: 158.9919492075331
+    token_cost_fraction: 0.2929103677112087
+    time_cost_fraction: 0.2975374699967647
+  length_bins_64:
+  - lower: 1
+    upper: 64
+    correct: 0
+    not_correct: 0
+  - lower: 65
+    upper: 128
+    correct: 1
+    not_correct: 0
+  - lower: 129
+    upper: 192
+    correct: 6
+    not_correct: 4
+  - lower: 193
+    upper: 256
+    correct: 26
+    not_correct: 15
+  - lower: 257
+    upper: 320
+    correct: 31
+    not_correct: 26
+  - lower: 321
+    upper: 384
+    correct: 28
+    not_correct: 34
+  - lower: 385
+    upper: 448
+    correct: 20
+    not_correct: 31
+  - lower: 449
+    upper: 512
+    correct: 18
+    not_correct: 26
+  - lower: 513
+    upper: 576
+    correct: 12
+    not_correct: 28
+  - lower: 577
+    upper: 640
+    correct: 7
+    not_correct: 24
+  - lower: 641
+    upper: 704
+    correct: 2
+    not_correct: 16
+  - lower: 705
+    upper: 768
+    correct: 3
+    not_correct: 15
+  - lower: 769
+    upper: 832
+    correct: 4
+    not_correct: 13
+  - lower: 833
+    upper: 896
+    correct: 2
+    not_correct: 15
+  - lower: 897
+    upper: 960
+    correct: 2
+    not_correct: 7
+  - lower: 961
+    upper: 1024
+    correct: 0
+    not_correct: 84
+  improvement_vs_previous_pp: null
+by_level:
+  '1':
+    examples: 43
+    correct: 34
+    truncated: 1
+    accuracy: 0.7906976744186046
+    accuracy_pct: 79.06976744186046
+    accuracy_95pct_wilson:
+    - 0.6479435728926356
+    - 0.885771657790044
+  '2':
+    examples: 90
+    correct: 43
+    truncated: 12
+    accuracy: 0.4777777777777778
+    accuracy_pct: 47.77777777777778
+    accuracy_95pct_wilson:
+    - 0.37762055582045667
+    - 0.5797543608712912
+  '3':
+    examples: 105
+    correct: 41
+    truncated: 17
+    accuracy: 0.3904761904761905
+    accuracy_pct: 39.04761904761905
+    accuracy_95pct_wilson:
+    - 0.3026079173898631
+    - 0.4860755470803229
+  '4':
+    examples: 128
+    correct: 31
+    truncated: 20
+    accuracy: 0.2421875
+    accuracy_pct: 24.21875
+    accuracy_95pct_wilson:
+    - 0.17618737999242146
+    - 0.3232113630861063
+  '5':
+    examples: 134
+    correct: 13
+    truncated: 30
+    accuracy: 0.09701492537313433
+    accuracy_pct: 9.701492537313433
+    accuracy_95pct_wilson:
+    - 0.057575001389914525
+    - 0.15891616952487
+by_subject:
+  Algebra:
+    examples: 124
+    correct: 67
+    truncated: 10
+    accuracy: 0.5403225806451613
+    accuracy_pct: 54.03225806451613
+    accuracy_95pct_wilson:
+    - 0.4527120682749134
+    - 0.6255098175847092
+  Counting & Probability:
+    examples: 38
+    correct: 10
+    truncated: 3
+    accuracy: 0.2631578947368421
+    accuracy_pct: 26.31578947368421
+    accuracy_95pct_wilson:
+    - 0.14971621254798143
+    - 0.42008846187466364
+  Geometry:
+    examples: 41
+    correct: 13
+    truncated: 4
+    accuracy: 0.3170731707317073
+    accuracy_pct: 31.70731707317073
+    accuracy_95pct_wilson:
+    - 0.19564613898988575
+    - 0.4698419964434429
+  Intermediate Algebra:
+    examples: 97
+    correct: 15
+    truncated: 30
+    accuracy: 0.15463917525773196
+    accuracy_pct: 15.463917525773196
+    accuracy_95pct_wilson:
+    - 0.09601122102239842
+    - 0.2395795093821221
+  Number Theory:
+    examples: 62
+    correct: 13
+    truncated: 9
+    accuracy: 0.20967741935483872
+    accuracy_pct: 20.967741935483872
+    accuracy_95pct_wilson:
+    - 0.1268398928951199
+    - 0.3263921489701932
+  Prealgebra:
+    examples: 82
+    correct: 33
+    truncated: 7
+    accuracy: 0.4024390243902439
+    accuracy_pct: 40.24390243902439
+    accuracy_95pct_wilson:
+    - 0.3029744315621252
+    - 0.5106354462310653
+  Precalculus:
+    examples: 56
+    correct: 11
+    truncated: 17
+    accuracy: 0.19642857142857142
+    accuracy_pct: 19.642857142857142
+    accuracy_95pct_wilson:
+    - 0.11338595674323658
+    - 0.31844607626458404

@@ -1,0 +1,33 @@
+stage: E6
+algorithm: All-10-Frozen-Models
+job_type: final_eval
+benchmarks:
+  - gsm8k_test
+  - math500_test
+date: 2026-12-04
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: >-
+  在方案冻结后显式启用 --final 唯一解封 GSM8K test（1,319 题）与跨域 MATH-500（500 题），
+  对全部 10 组严格等预算模型（Initial、SFT、RSFT、RSFT-Matched、DPO、GRPO、Dr.GRPO、RLOO、DAPO、PPO）
+  执行域内盲测与零样本跨域迁移终评。
+observations:
+  - 污染审计与验证器校验：GSM8K test（openai/gsm8k commit 740312add88f）1,319 题与训练/验证集精确及 5-gram(>=0.9) 重叠均为 0/0；MATH-500（HuggingFaceH4/MATH-500 commit 6e4ed1a2a79a）500 题经 math-verify==0.9.0 自检 500/500 通过，全量 5,000 条预测中 parse_failure=0、format_failure=1（仅 Initial）、0 条清洗后近同串误判，随机抽检 Dr.GRPO 20 道 incorrect 为 20/20 真实数学错误。
+  - 批大小贪心无偏性核验：在冻结 GSM8K Val-500 前 64 题上用 Initial 对比 bs=1 与 bs=32 左填充贪心，前 32 题 19/32 vs 18/32（逐字一致 13/32），后 32 题 19/32 vs 20/32，合计 38/64 (59.4%) vs 38/64 (59.4%)。
+  - GSM8K test（1,319 题，bs=32，max_new_tokens=512，精确双侧 McNemar）：GRPO 55.04% (726, +6.44 pp vs Initial p=1.53e-6, +5.23 pp vs DPO p=7.01e-5)、PPO 54.59% (720, +5.99 pp p=4.24e-6, +4.78 pp vs DPO p=2.05e-4)、DAPO 54.44% (718, +5.84 pp [212↑/135↓] p=4.21e-5, +4.62 pp vs DPO p=1.05e-3, 截断最低 27 题)、Dr.GRPO 52.99% (699, +4.40 pp p=7.88e-4, +3.18 pp vs DPO p=0.0174)、RLOO 52.16% (688, +3.56 pp p=5.79e-3, +2.35 pp vs DPO p=0.0713)、DPO 49.81% (657, +1.21 pp p=0.370, Val→Test 落差 -16.19 pp 最大)、RSFT 49.66% (655, +1.06 pp p=0.434)、RSFT-Matched 49.05% (647, +0.45 pp p=0.768)、Initial 48.60% (641, Val→Test -13.20 pp)、SFT 35.48% (468, -13.12 pp p=5.76e-19, 98.3% 含 <<...>>)。
+  - GSM8K test 在线 RL 内部对比：GRPO / PPO / DAPO 统计打平（GRPO vs PPO p=0.768, GRPO vs DAPO p=0.691, PPO vs DAPO p=0.956）；GRPO 显著高于 RLOO（+2.88 pp, 151↑/113↓, p=0.0226）。
+  - MATH-500（500 题，bs=16，max_new_tokens=1,024）：Dr.GRPO 34.80% (174, +3.80 pp p=0.0586, vs RSFT-M +6.00 pp p=0.0035, Level 5 最高 20/134=14.9%)、PPO 33.60% (168, +2.60 pp p=0.208, vs RSFT-M +4.80 pp p=0.0323, Level 3 最高 44.8%)、GRPO 33.40% (167, +2.40 pp p=0.241, vs RSFT-M +4.60 pp p=0.0265, Level 4 最高 28.9%)、DAPO 33.00% (165, +2.00 pp [59↑/49↓] p=0.387, 在线 RL 最低截断 68 题)、DPO 32.40% (162, +1.40 pp p=0.525)、RLOO 31.60% (158, +0.60 pp p=0.839)、Initial 31.00% (155)、RSFT 30.80% (154, -0.20 pp)、RSFT-Matched 28.80% (144, -2.20 pp)、SFT 13.60% (68, -17.40 pp p=1.02e-13, 截断 144/500=28.8%, 21.2% 含 <<...>>, 非截断均长 162.0 tok)。
+  - 跨基准相关性：GSM8K Val↔Test Spearman ρ=0.930 / Pearson r=0.959（去 SFT n=9: ρ=0.904 / r=0.879）；GSM8K Test↔MATH-500 ρ=0.867 / r=0.960（去 SFT n=9: ρ=0.817 / r=0.767）；GSM8K Val↔MATH-500 ρ=0.942 / r=0.930（去 SFT n=9: ρ=0.921 / r=0.855）。
+  - 完整生成成本：正式 20 次终评共生成 6,387,218 token / 8,750.8s (2.43h)（GSM8K test 3,675,165 tok / 3,382.8s；MATH-500 2,712,053 tok / 5,368.0s）；另含 13:55 服务端重启打断 JSON 写盘的 RSFT-Matched 0wnb7fcp 395,400 tok / 340.6s（与重跑 7uf_3nw0 精确一致 647/1,319 & 395,400 tok）。
+hypotheses_pending_verification:
+  - Initial 约 -13.2 pp 的 Val→Test 偏移可能源于 Qwen2.5-0.5B-Instruct 官方预训练/微调对 GSM8K train 分布的曝光，叠加 test 集本身略长略难（非 bs=32 推理偏差）。
+  - 离线 DPO 在固定旧策略偏好对上更容易贴合训练分布，因此在未见 GSM8K test 上相对在线 RL 出现显著泛化衰减。
+  - Dr.GRPO 在跨域 MATH-500 上反超登顶，可能与其训练 KL 最低（0.023）且不叠加 1/σ 对 GSM8K 特定难题加权、从而最小化对原有竞赛数学先验扰动有关。
+  - DAPO 在三套基准上一致呈现最高双向翻转（Val 80↑/56↓、Test 212↑/135↓、MATH 59↑/49↓）；在 0.5B 模型上补充温和 kl_beta=0.01~0.02 有望保留高解锁并降低遗忘翻转。
+limitations:
+  - 全部微调模型基于单一训练种子（seed=42），未覆盖跨种子方差。
+  - E6 批量贪心（GSM8K test bs=32、MATH-500 bs=16）与 Val-500（bs=1）在单题上存在 bf16 GEMM 舍入差异。
+  - MATH-500 样本量 n=500，单个方法相对 Initial 的统计检验把握度有限。
+next_actions:
+  - 保留当前 E0–E6 冻结基线；后续如需扩展可优先补跑多 seed（GRPO/PPO/DAPO/DPO）或 DAPO+轻量 KL 消融。
+owner_causal_conclusions: []

@@ -1,6 +1,6 @@
 # 项目进度
 
-更新日期：2026-11-24（Asia/Shanghai）
+更新日期：2026-12-04（Asia/Shanghai）
 
 目标：在单张 RTX 5070 Ti 上，完成数学推理模型后训练方法比较。以《单卡数学推理后训练方法比较：项目计划书》为规划依据，最新完善版（v2，2026-11-18）见 [PROJECT_PLAN.md](PROJECT_PLAN.md)。
 
@@ -28,7 +28,7 @@
 
 ## 当前任务与阶段
 
-当前任务：**全项目 10 组严格受控正式验证评测（Initial → SFT → RSFT → RSFT-Matched → DPO → GRPO / Dr.GRPO / RLOO / DAPO / PPO）与 8 张高清 PNG 已全部对齐收口（早期预算不足的 600 题试跑 `GRPO-150` 已从对比注册表、图表与学习笔记中清理剔除，本地原始产物保留备查），最终 test 集继续保持封存。**
+当前任务：**全项目 E0–E6 主线圆满收官！全部 10 组严格等预算模型（Initial → SFT → RSFT → RSFT-Matched → DPO → GRPO / Dr.GRPO / RLOO / DAPO / PPO）已完成冻结 `GSM8K Val-500` 对比（8 张 PNG）与显式 `--final` 唯一解封的 E6 双盲测（`GSM8K test` 1,319 题 + 跨域 `MATH-500` 500 题，共 20 条注册记录全部同步私有 Forge + 新增 4 张 PNG，累计 12 张高清图）。**
 
 | 部分 | 状态 | 验收依据或待完成事项 |
 | --- | --- | --- |
@@ -47,7 +47,7 @@
 | E1 DPO 训练、监控与同协议验证 | 已完成（单seed配置） | 复用 3,697 混合组对（`beta=0.1, lr=5e-7, 463步`），验证贪心 **66.0%**（超 Initial **+4.2 pp**、超 RSFT **+5.2 pp**，Hard 难题 **+7.69 pp**，无长度膨胀） |
 | E2 RSFT-Matched 同题池严格对照 | 已完成（单seed配置） | 同 3,697 混合题、同 `chosen`（1,089,194 tok）、同 463 步，验证贪心 **59.6%**（298/500）；同题池下 DPO 净胜 **`+6.40 pp`**（McNemar `p=0.00516`，Hard `+10.41 pp`） |
 | E1 GRPO 在线 RL 训练与同协议验证 | 已完成（925 轮等预算正式版） | 等生成预算 925 轮正式版（3,700 题 / 8.84M tok / 1,850 步）达 **`69.4%`**（+7.60 pp vs Initial, `p=0.0011`；+3.40 pp 反超 DPO；Hard 45.70% 暴涨 +14.93 pp；0 格式/解析失败、截断降至 8）；早期 150 轮试跑已从正式对比库退役 |
-| E1–E6 方法比较、消融与最终报告 | 主线验证阶段全部完成（10 条正式评测记录 + 8 张高清 PNG） | 已完成 Initial / SFT / RSFT / RSFT-Matched / DPO / GRPO / Dr.GRPO / RLOO / DAPO / PPO 十组严格受控同协议验证集对比与 8 张高清 PNG；待用户确认是否进入 E5–E6 封存测试集终评 |
+| E1–E6 方法比较、消融与最终盲测 | 已完成（10 条 Val-500 + 20 条 E6 `--final` 盲测 + 12 张高清 PNG） | 已完成 10 组冻结模型在 `GSM8K Val-500`、`GSM8K test (1,319)` 与跨域 `MATH-500 (500)` 的全量同协议对比、精确双侧 McNemar 检验、私有 Forge 20/20 同步、12 张 200-DPI PNG 及 P0 `learning_notes.md` 收口；E5 多 seed / `DAPO+kl` 保留为可选后续扩展 |
 
 ## 已完成记录
 
@@ -810,4 +810,28 @@ GPU 检查实际使用：
 - **完成内容**：按用户提醒，移除早期 v1 阶段遗留在顶层指南与计划摘要中的“owner-written / 亲手手写核心算法”表述，防止后续新会话在缺少历史上下文时误以为核心算法代码由用户手写：
   - 更新 [AGENTS.md](AGENTS.md)（`Experiment Integrity & Collaboration`）、[PROJECT_PLAN.md](PROJECT_PLAN.md)（项目概述与第 4 节协作模式）及本文件顶部“上下文恢复入口 / 记录与协作规则”，明确基础设施与核心算法均由 AI 助手按原生 PyTorch 白盒“带读模式”编写实现，用户负责研究设计、严格等预算对比原则、验证器人工核对与实验决策（下方历史里程碑原始记录保持不动以忠实保留演进过程）。
 
-**验收条件：** 每站完成后均核对 0 非有限事件、完整成本与显存峰值、500 题同协议配对统计、Forge 笔记同步、重绘高清 PNG、更新 `PROGRESS.md` 与 P0 [learning_notes.md](reports/notes/learning_notes.md) 并推送 `origin/main`；最终 test 集继续保持封存。
+### 2026-12-04：E6 封存最终盲测（`GSM8K test` 1,319 题 + 跨域 `MATH-500` 500 题）20/20 全部完成、同步私有 Forge 并收口
+
+- **完成内容（方案冻结后按用户明确授权显式 `--final` 唯一解封）**：
+  - **基础设施与封存 Manifest（提交 `55d6ec8`）**：锁定 `math-verify==0.9.0`；冻结 `GSM8K test`（`openai/gsm8k` commit `740312add88f...`，1,319 题，[gsm8k-test-740312add88f.json](data/manifests/gsm8k-test-740312add88f.json)，去重污染审计 **`0/0` 精确及 5-gram(≥0.9) 重叠**）与 `MATH-500`（`HuggingFaceH4/MATH-500` commit `6e4ed1a2a79a...`，500 题，[math500-test-6e4ed1a2a79a.json](data/manifests/math500-test-6e4ed1a2a79a.json)）；实现 [src/rewards/math_verifier.py](src/rewards/math_verifier.py)（500/500 参考答案自检通过，2s 超时、无 `eval()`、防纯文本交换律误判）、[src/eval/final_test.py](src/eval/final_test.py)、[scripts/evaluate_final.py](scripts/evaluate_final.py)（省略 `--final` 强制拒绝）、[src/monitor/final_plots.py](src/monitor/final_plots.py)、[scripts/make_final_report.py](scripts/make_final_report.py) 及 [tests/test_final_eval.py](tests/test_final_eval.py)。
+  - **批大小贪心一致性核验**：在冻结 `GSM8K Val-500` 前 64 题上用 `Initial` 实测 `bs=1` vs `bs=32` 左填充贪心：`19/32 vs 18/32`（前 32 题，逐字一致 `13/32`）+ `19/32 vs 20/32`（后 32 题）= **`38/64 (59.4%) vs 38/64 (59.4%)`**，确认批量贪心统计无偏。
+  - **工程健壮性修复**：
+    1. 13:55 首次 `GSM8K test` 队列在服务端重启时打断了 `RSFT-Matched` JSON 写盘（留下 0 字节 `rsft_matched.yaml` 与 `gsm8k_test-rsft_matched-0wnb7fcp`）。随即将 [src/eval/final_test.py](src/eval/final_test.py) 升级为 `tmp + fsync + os.replace` 原子写盘并用 `--skip-existing` 续跑；事后比对被中断的 `0wnb7fcp`（1,319 条 `samples.jsonl` 已落盘）与重跑 `7uf_3nw0`，**双双精确命中 `647/1,319` 与 `395,400` token**（100% 确定性复现；中断成本 `+395,400` tok / `+340.6s` 已如实入账）。
+    2. 修复 WSL2 下 `wandb 0.31.0` 在 `run.log(wandb.Table)` 内部懒加载新建 `public.Api` 触发 `service process is busy` 10s 超时问题（[src/monitor/forge.py](src/monitor/forge.py) 复用 `assert_private_project` 已校验的 `wandb.Api` 实例），并在 `upload_final_eval_to_forge` 显式传入 `historical=True` 与 `evaluation_seed`。
+    3. 视觉复核 4 张 PNG 后，优化 [src/monitor/final_plots.py](src/monitor/final_plots.py) 中 `final_generalization_scatter.png` 密集点标签偏移与引导线，并新增动态 `y = x − 13.2 pp` Initial 偏移参考线。
+  - **`GSM8K test`（1,319 题，`bs=32`，512 tok，共享指纹 `8d3ba573f678ae52...`，`reports/final_runs/gsm8k_test/*.yaml`）**：
+    - **GRPO `55.04%`** (726, **`+6.44 pp`** `p=1.53e-6`, vs DPO **`+5.23 pp`** `p=7.01e-5`) | **PPO `54.59%`** (720, `+5.99 pp` `p=4.24e-6`, vs DPO **`+4.78 pp`** `p=2.05e-4`) | **DAPO `54.44%`** (718, `+5.84 pp` [`212↑/135↓`] `p=4.21e-5`, vs DPO **`+4.62 pp`** `p=1.05e-3`, **全榜最低截断 27 题 & 最短非 SFT 错解 286.5 tok**) | **Dr.GRPO `52.99%`** (699, `+4.40 pp` `p=7.88e-4`, vs DPO **`+3.18 pp`** `p=0.0174`) | **RLOO `52.16%`** (688, `+3.56 pp` `p=5.79e-3`, vs DPO `+2.35 pp` `p=0.0713`) | DPO `49.81%` (657, `+1.21 pp` `p=0.370`, **Val→Test 落差 `−16.19 pp` 最大**) | RSFT `49.66%` (655) | RSFT-Matched `49.05%` (647) | Initial `48.60%` (641, `−13.20 pp`) | SFT `35.48%` (468, **`−13.12 pp`** `p=5.76e-19`, `98.3%` 含 `<<...>>`)。
+    - 前三名（GRPO / PPO / DAPO）统计打平（`p = 0.691–0.956`）；GRPO 显著高于 RLOO（`+2.88 pp, p=0.0226`）。
+  - **跨域 `MATH-500`（500 题，`bs=16`，1,024 tok，共享指纹 `e0bb54ac72c7662d...`，`reports/final_runs/math500_test/*.yaml`）**：
+    - **Dr.GRPO `34.80%`** (174, `+3.80 pp` `p=0.0586`, vs RSFT-M **`+6.00 pp`** `p=0.0035`, **L5 最高 `20/134=14.9%`**) | **PPO `33.60%`** (168, `+2.60 pp`, vs RSFT-M **`+4.80 pp`** `p=0.0323`, **L3 最高 `44.8%`**) | **GRPO `33.40%`** (167, `+2.40 pp`, vs RSFT-M **`+4.60 pp`** `p=0.0265`, **L4 最高 `28.9%`**) | **DAPO `33.00%`** (165, `+2.00 pp` [`59↑/49↓`], 在线 RL 最低截断 68 题) | DPO `32.40%` (162, `+1.40 pp`) | RLOO `31.60%` (158, `+0.60 pp`) | Initial `31.00%` (155) | RSFT `30.80%` (154) | RSFT-Matched `28.80%` (144) | SFT **`13.60%`** (68, **`−17.40 pp`** `p=1.02e-13`, 截断翻倍至 **`144/500=28.8%`**, `21.2%` 含 `<<...>>`)。
+    - 全部 5,000 条预测审计：`parse_failure=0`、`format_failure=1`（仅 Initial）、0 条清洗后近同串误判；随机抽检 `Dr.GRPO` 20 道 `incorrect` 确认 `20/20` 为真实数学错误。
+  - **跨基准排名一致性**：`Val↔Test` `ρ=0.930 / r=0.959`（去 SFT `n=9`: `0.904 / 0.879`）；`Test↔MATH-500` `ρ=0.867 / r=0.960`（去 SFT `n=9`: `0.817 / 0.767`）；`Val↔MATH-500` `ρ=0.942 / r=0.930`（去 SFT `n=9`: `0.921 / 0.855`）。
+  - **完整 E6 生成成本**：正式 20 次终评 **`6,387,218` token / `8,750.8s`（`2.43h`）**（`GSM8K test` `3.675M tok / 0.94h` + `MATH-500` `2.712M tok / 1.49h`）；含中断重跑 `rsft_matched-0wnb7fcp`（`395,400 tok / 340.6s`）合计 **`6,782,618` token / `9,091.4s`（`2.53h`）**。
+- **产物与验证结果**：
+  - 20 条不可变注册文件 [reports/final_runs/](reports/final_runs/)（10 `gsm8k_test` + 10 `math500_test`）全部通过 SHA-256 与协议指纹校验，并 20/20 同步至私有 Forge 项目（`final-<sha16>`，`historical=True`）；原冻结验证集 `reports/runs/*.yaml` 与 `src/eval/gsm8k.py` 保持零修改。
+  - 本地汇总 `outputs/reports/final_summary.csv` / `.json` 及 4 张 200-DPI 高清 PNG（`final_gsm8k_val_vs_test.png`、`final_math500_accuracy.png`、`final_math500_by_level.png`、`final_generalization_scatter.png`）均已生成并视觉复核无遮挡。
+  - 已写入阶段笔记 [reports/notes/e6_final_eval.yaml](reports/notes/e6_final_eval.yaml)，同步更新 [PROJECT_PLAN.md](PROJECT_PLAN.md) 与 P0 [reports/notes/learning_notes.md](reports/notes/learning_notes.md)（含三基准总榜、Mermaid `xychart-beta`、Level/学科矩阵、五大终局发现、STAR 叙述与 OPD/偏移面试问答）。
+  - 离线检查：`uv run ruff check .` 与 `uv run ruff format --check .`（88 文件）全绿，`uv run pytest -q` → **473 passed, 5 skipped**（0 GPU 模型加载）。
+- **未解决事项 / 下一步可选**：主线 E0–E6 已全部收口；后续如需扩展，可优先考虑 ① 为 `GRPO / PPO / DAPO / DPO` 补跑多 seed（`43, 44`）量化跨种子方差；② 跑 `DAPO + kl_beta=0.01` 单变量消融验证“保住高解锁、压低遗忘翻转”；③ 跨容量 `1.5B LoRA` 或独立立项对比 `7B` 教师 OPD 蒸馏。
+
+**验收条件：** 全项目 E0–E6 全部 10 组 Val-500 评测与 20 条 `--final` 盲测均已落盘校验、同步私有 Forge、视觉复核 12 张高清 PNG、更新 P0 [learning_notes.md](reports/notes/learning_notes.md) / [PROJECT_PLAN.md](PROJECT_PLAN.md) / `PROGRESS.md`，并通过离线 lint/test 与 Git 推送 `origin/main`。
