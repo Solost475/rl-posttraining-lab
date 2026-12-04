@@ -393,7 +393,40 @@ def plot_generalization_scatter(
 ) -> Path:
     """图 E6-4：双联泛化散点图（左：GSM8K Val vs Test；右：GSM8K Test vs MATH-500）。"""
     _apply_style()
-    fig, (ax_l, ax_r) = plt.subplots(1, 2, figsize=(12.2, 5.1), dpi=200)
+    fig, (ax_l, ax_r) = plt.subplots(1, 2, figsize=(13.2, 5.4), dpi=200)
+    leader = {
+        "arrowstyle": "-",
+        "color": "#777777",
+        "lw": 0.75,
+        "shrinkA": 0,
+        "shrinkB": 4,
+    }
+
+    # 为密集聚类点显式配置偏移与对齐方向，避免 10 个方法标签互相遮挡。
+    left_offsets: dict[str, tuple[float, float, str]] = {
+        "SFT": (10, -2, "left"),
+        "RSFT-Matched": (-12, -16, "right"),
+        "RSFT": (-12, 16, "right"),
+        "Initial": (-2, -24, "center"),
+        "DPO": (10, -22, "left"),
+        "RLOO": (-18, 6, "right"),
+        "Dr.GRPO": (26, -12, "left"),
+        "DAPO": (-12, 22, "right"),
+        "GRPO": (-2, 26, "center"),
+        "PPO": (12, 12, "left"),
+    }
+    right_offsets: dict[str, tuple[float, float, str]] = {
+        "SFT": (10, -2, "left"),
+        "RSFT-Matched": (-12, -16, "right"),
+        "RSFT": (-22, -6, "right"),
+        "Initial": (-14, 14, "right"),
+        "DPO": (-6, 18, "center"),
+        "RLOO": (0, -20, "center"),
+        "Dr.GRPO": (0, 14, "center"),
+        "DAPO": (-4, -22, "center"),
+        "PPO": (2, 18, "center"),
+        "GRPO": (12, -2, "left"),
+    }
 
     # 左图：GSM8K Val-500 vs Test-1319
     both_gsm = [
@@ -405,33 +438,53 @@ def plot_generalization_scatter(
         xs = [float(r["gsm8k_val_pct"]) for r in both_gsm]
         ys = [float(r["gsm8k_test_pct"]) for r in both_gsm]
         lo = min(min(xs), min(ys)) - 4.0
-        hi = max(max(xs), max(ys)) + 4.0
+        hi = max(max(xs), max(ys)) + 7.5
         ax_l.plot(
             [lo, hi],
             [lo, hi],
             linestyle="--",
             color="#888888",
             linewidth=1.2,
-            label="y = x (no gap)",
+            label="y = x (no shift)",
+            zorder=1,
         )
+        init_row = next((r for r in both_gsm if r["algorithm"] == "Initial"), None)
+        if init_row is not None:
+            shift = float(init_row["gsm8k_test_pct"]) - float(init_row["gsm8k_val_pct"])
+            ax_l.plot(
+                [lo, hi],
+                [lo + shift, hi + shift],
+                linestyle=":",
+                color="#4C72B0",
+                linewidth=1.2,
+                label=f"y = x {shift:+.1f} pp (Initial shift)",
+                zorder=1,
+            )
         for idx, r in enumerate(both_gsm):
             algo = str(r["algorithm"])
+            xv = float(r["gsm8k_val_pct"])
+            yv = float(r["gsm8k_test_pct"])
             ax_l.scatter(
-                float(r["gsm8k_val_pct"]),
-                float(r["gsm8k_test_pct"]),
+                xv,
+                yv,
                 s=95,
                 color=_method_color(algo, idx),
                 edgecolors="#222222",
                 linewidth=0.9,
                 zorder=4,
             )
+            dx, dy, ha = left_offsets.get(algo, (8, 8 if idx % 2 == 0 else -12, "left"))
             ax_l.annotate(
                 algo,
-                (float(r["gsm8k_val_pct"]), float(r["gsm8k_test_pct"])),
+                (xv, yv),
                 textcoords="offset points",
-                xytext=(6, 5 if idx % 2 == 0 else -11),
-                fontsize=8.2,
+                xytext=(dx, dy),
+                ha=ha,
+                va="center",
+                fontsize=8.1,
                 fontweight="bold",
+                arrowprops=leader,
+                zorder=5,
             )
         rho = spearman_rho(xs, ys)
         pr = pearson_r(xs, ys)
@@ -449,7 +502,7 @@ def plot_generalization_scatter(
             fontsize=11.0,
             fontweight="bold",
         )
-        ax_l.legend(loc="lower right", frameon=True, fontsize=8.8)
+        ax_l.legend(loc="upper left", frameon=True, framealpha=0.92, fontsize=8.5)
 
     # 右图：GSM8K Test-1319 vs MATH-500
     both_xd = [
@@ -462,22 +515,31 @@ def plot_generalization_scatter(
         ys2 = [float(r["math500_pct"]) for r in both_xd]
         for idx, r in enumerate(both_xd):
             algo = str(r["algorithm"])
+            xv = float(r["gsm8k_test_pct"])
+            yv = float(r["math500_pct"])
             ax_r.scatter(
-                float(r["gsm8k_test_pct"]),
-                float(r["math500_pct"]),
+                xv,
+                yv,
                 s=95,
                 color=_method_color(algo, idx),
                 edgecolors="#222222",
                 linewidth=0.9,
                 zorder=4,
             )
+            dx, dy, ha = right_offsets.get(
+                algo, (8, 8 if idx % 2 == 0 else -12, "left")
+            )
             ax_r.annotate(
                 algo,
-                (float(r["gsm8k_test_pct"]), float(r["math500_pct"])),
+                (xv, yv),
                 textcoords="offset points",
-                xytext=(6, 5 if idx % 2 == 0 else -11),
-                fontsize=8.2,
+                xytext=(dx, dy),
+                ha=ha,
+                va="center",
+                fontsize=8.1,
                 fontweight="bold",
+                arrowprops=leader,
+                zorder=5,
             )
         rho2 = spearman_rho(xs2, ys2)
         pr2 = pearson_r(xs2, ys2)
@@ -486,6 +548,8 @@ def plot_generalization_scatter(
             if rho2 is not None and pr2 is not None
             else ""
         )
+        ax_r.set_xlim(min(xs2) - 2.5, max(xs2) + 4.8)
+        ax_r.set_ylim(min(ys2) - 2.5, max(ys2) + 3.6)
         ax_r.set_xlabel("GSM8K Final Test Accuracy (%, n=1,319)", fontsize=10.5)
         ax_r.set_ylabel("MATH-500 Cross-Domain Accuracy (%, n=500)", fontsize=10.5)
         ax_r.set_title(
@@ -501,7 +565,7 @@ def plot_generalization_scatter(
         y=0.98,
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.subplots_adjust(top=0.82, wspace=0.26)
+    fig.subplots_adjust(top=0.82, wspace=0.25)
     fig.savefig(output_path, dpi=200, bbox_inches="tight")
     plt.close(fig)
     return output_path

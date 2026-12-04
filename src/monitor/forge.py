@@ -180,6 +180,12 @@ class ForgeRun:
             save_code=False,
             settings=settings,
         )
+        # 复用刚通过 PRIVATE 校验的 Api 客户端，避免 WSL 下 log_artifact 懒加载重复触发 10s 认证超时。
+        if (
+            hasattr(self.run, "_cached_public_api")
+            and self.run._cached_public_api is None
+        ):
+            self.run._cached_public_api = api
         axis = (
             "train/optimizer_step"
             if job_type == "train"

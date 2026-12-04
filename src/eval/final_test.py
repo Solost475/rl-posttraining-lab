@@ -286,10 +286,20 @@ def _compute_stratified_counts(
     return out
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    """先写同目录临时文件再原子替换，避免进程被强制终止时留下 0 字节残缺文件。"""
+    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+    with tmp.open("w", encoding="utf-8") as stream:
+        stream.write(text)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(tmp, path)
+
+
 def _write_json(path: Path, payload: Any) -> None:
-    with path.open("x", encoding="utf-8") as stream:
-        json.dump(payload, stream, ensure_ascii=False, indent=2)
-        stream.write("\n")
+    if path.exists():
+        raise FileExistsError(f"Refusing to overwrite immutable JSON: {path}")
+    _atomic_write_text(path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
 
 
 def record_final_registry(
@@ -319,9 +329,9 @@ def record_final_registry(
         if forge_run_id and not existing.get("forge_run_id"):
             existing["forge_run_id"] = forge_run_id
             existing["forge_url"] = forge_url
-            reg_path.write_text(
+            _atomic_write_text(
+                reg_path,
                 yaml.safe_dump(existing, sort_keys=False, allow_unicode=True),
-                encoding="utf-8",
             )
         return reg_path
 
@@ -371,9 +381,9 @@ def record_final_registry(
     if summary.get("by_subject"):
         entry["by_subject"] = summary["by_subject"]
 
-    reg_path.write_text(
+    _atomic_write_text(
+        reg_path,
         yaml.safe_dump(entry, sort_keys=False, allow_unicode=True),
-        encoding="utf-8",
     )
     return reg_path
 
@@ -707,6 +717,7 @@ def upload_final_eval_to_forge(
         "algorithm": algorithm,
         "provisional": bool(summary["provisional"]),
         "training_seed": summary.get("training_seed"),
+        "evaluation_seed": summary["evaluation_parameters"].get("seed"),
         "evaluation_parameters": summary["evaluation_parameters"],
         "source_training_run_id": summary.get("source_training_run_id"),
         "source_validation_run_id": summary.get("source_validation_run_id"),
@@ -723,6 +734,11 @@ def upload_final_eval_to_forge(
         run_id=run_id,
         run_config=run_cfg,
         output_dir=summary_path.parent / "forge",
+        historical=True,
+        notes=(
+            f"Historical import of completed sealed E6 --final evaluation "
+            f"({benchmark} / {algorithm}). Immutable local JSON/JSONL measurements are unchanged."
+        ),
     )
     try:
         if summary.get("by_level"):
