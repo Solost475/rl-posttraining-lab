@@ -1,0 +1,18 @@
+# E6 最终封存跨域盲测配置：MATH-500（500 题，Level 1–5 竞赛数学）
+# 必须通过 scripts/evaluate_final.py --final 显式授权运行；
+# 使用 max_new_tokens=1024 给足长推导预算，使用 math-verify 符号等价验证器。
+benchmark: math500_test
+verifier_kind: math500_symbolic
+data_manifest: ../data/manifests/math500-test-6e4ed1a2a79a.json
+model_manifest: ../data/initial_model.json
+verifier_config: verifier.yaml
+review_cases: ../tests/fixtures/verifier_cases.json
+tracking_config: forge.yaml
+report_root: ../reports
+stage: E6
+seed: 42
+batch_size: 16
+max_new_tokens: 1024
+prompt_template: |-
+  {question}
+  Reason step by step and put your final answer in \boxed{}.

@@ -1,0 +1,18 @@
+# E6 最终封存盲测配置：GSM8K test（1,319 题）
+# 必须通过 scripts/evaluate_final.py --final 显式授权运行；
+# 提示模板、\boxed{} 抽取、有理数容差 1e-6 与 max_new_tokens=512 与冻结验证集 100% 一致。
+benchmark: gsm8k_test
+verifier_kind: gsm8k_rational
+data_manifest: ../data/manifests/gsm8k-test-740312add88f.json
+model_manifest: ../data/initial_model.json
+verifier_config: verifier.yaml
+review_cases: ../tests/fixtures/verifier_cases.json
+tracking_config: forge.yaml
+report_root: ../reports
+stage: E6
+seed: 42
+batch_size: 32
+max_new_tokens: 512
+prompt_template: |-
+  {question}
+  Reason step by step and put your final numerical answer in \boxed{}.
