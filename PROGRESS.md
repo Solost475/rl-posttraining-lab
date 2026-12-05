@@ -857,4 +857,9 @@ GPU 检查实际使用：
   - **难度分层与长度**：Easy **`98.36%`**（120/122，并列第 1）、Medium **`87.90%`**（138/157，第 2，vs DAPO `+5.73 pp`）、Hard **`41.63%`**（92/221，第 2，vs DAPO `+3.17 pp`、微超 PPO `41.18%`）；`format_failure=0`、`parse_failure=0`、`truncated=15`；均长 `269.7 tok`（P95 `441.1`），正解从 `238.0` 恢复至 **`247.1 tok`**，错解 **`301.3 tok`**（仍较 GRPO `321.7` 短 `20.4 tok`）；独立终评 loss `0.8320`（8,000-tok 熵 `0.2893`）。
 - **产物与下一步**：已写入并同步 Forge 阶段笔记 [utstcs1p.yaml](reports/notes/utstcs1p.yaml) 与 [zz3jd9o8.yaml](reports/notes/zz3jd9o8.yaml)，重跑 `scripts/make_report.py` 导出 11 组 `experiments.csv` 与 8 张高清 PNG（视觉复核通过，无遮挡），同步更新 [PROJECT_PLAN.md](PROJECT_PLAN.md)、[README.md](README.md) 与 P0 [learning_notes.md](reports/notes/learning_notes.md)。**封存测试集 `--final`（`GSM8K test` + `MATH-500`）暂未运行，待用户明确确认是否对 `DAPO-KL` 单独追加**。
 
-**验收条件：** 全项目 E0–E6 全部 10 组 Val-500 评测与 20 条 `--final` 盲测均已落盘校验、同步私有 Forge、视觉复核 12 张高清 PNG、更新 P0 [learning_notes.md](reports/notes/learning_notes.md) / [PROJECT_PLAN.md](PROJECT_PLAN.md) / `PROGRESS.md`，并通过离线 lint/test 与 Git 推送 `origin/main`。
+### 2026-12-05：全仓库文档与记录一致性校准
+
+- **完成内容**：核验 `HEAD == origin/main`（`b45d54a`）及全部 `reports/runs/`（11 条）、`reports/sampling_runs/`（2 条）、`reports/final_runs/`（20 条）与 12 张 PNG 后，补齐 [README.md](README.md)（首段 11 组口径、Mermaid `DAPO-KL` 节点、`runs/` 11 条注释）、[PROJECT_PLAN.md](PROJECT_PLAN.md)（封存测试集状态注记与第 11 节仓库结构树）、[reports/notes/learning_notes.md](reports/notes/learning_notes.md)（表 2 成本口径提醒、DAPO/终局 STAR 叙述与 Q32 补入 `DAPO-KL` 闭环）及本文件尾部验收条件中的细节口径差。
+- **验证结果**：`git diff --cached --check` 无空白错误、所有本地 Markdown 链接存在、零密钥泄漏。
+
+**验收条件：** 全项目 E0–E6 全部 **11 组 `Val-500` 评测（10 组主线 + `DAPO-KL` 单变量消融）**、2 组 `Pass@k` 采样评测与 **20 条 E6 `--final` 盲测**均已落盘校验、同步私有 Forge、视觉复核 12 张高清 PNG、更新 [README.md](README.md) / P0 [learning_notes.md](reports/notes/learning_notes.md) / [PROJECT_PLAN.md](PROJECT_PLAN.md) / `PROGRESS.md`，并通过离线检查（`474 passed, 5 skipped`）与 Git 推送 `origin/main`（`DAPO-KL` 是否追加 `--final` 双盲测待用户确认）。

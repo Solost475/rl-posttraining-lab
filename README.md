@@ -1,6 +1,6 @@
 # rl-posttraining-lab
 
-在单张 **NVIDIA RTX 5070 Ti（16GB，Blackwell `sm_120`）** 上，以同一个指令微调基模 **`Qwen2.5-0.5B-Instruct`**（记作 `Initial`，固定 commit `7ae55760`）为起点，用**严格等生成预算（~`8.5M` token）**与**原生 PyTorch 白盒实现**，系统对比 **10 组数学推理后训练方法**，并在方案冻结后完成封存 **`GSM8K test`（1,319 题）** 与跨域 **`MATH-500`（500 题）** 唯一一次 `--final` 盲测。
+在单张 **NVIDIA RTX 5070 Ti（16GB，Blackwell `sm_120`）** 上，以同一个指令微调基模 **`Qwen2.5-0.5B-Instruct`**（记作 `Initial`，固定 commit `7ae55760`）为起点，用**严格等生成预算（~`8.5M` token）**与**原生 PyTorch 白盒实现**，系统对比 **10 组主线数学推理后训练方法 + `DAPO-KL` 单变量消融（共 11 组 `Val-500`）**，并在方案冻结后对 10 组主线模型完成封存 **`GSM8K test`（1,319 题）** 与跨域 **`MATH-500`（500 题）** 唯一一次 `--final` 盲测。
 
 > **协作与透明度说明**：本项目采用 **AI 白盒实现 + 带读模式**（见 [AGENTS.md](AGENTS.md)）——基础设施与核心算法均以高可读、带中文注释的原生 PyTorch 编写（不依赖黑盒 Trainer 调包），配有 **474 条离线单元测试**；研究问题设计、公平预算对齐、验证器人工核对与实验决策由项目负责人主导。所有结果均来自本地不可变 JSON/JSONL，并同步至私有 Forge（W&B 协议）项目。
 
@@ -40,7 +40,8 @@ flowchart LR
     GRPO["GRPO\nTest 55.0% (#1) | MATH 33.4%"]
     DrGRPO["Dr.GRPO\nTest 53.0% | MATH 34.8% (#1)"]
     RLOO["RLOO\nTest 52.2% | MATH 31.6%"]
-    DAPO["DAPO (省时 24%)\nTest 54.4% | MATH 33.0%"]
+    DAPO["DAPO (kl=0, 省时 24%)\nVal 66.6% | Test 54.4% | MATH 33.0%"]
+    DAPOKL["DAPO-KL (kl=0.01, 省时 19%)\nVal 70.0% (#2, 79↑/38↓)\n--final 待授权"]
     PPO["PPO (ValueHead+GAE)\nVal 70.4% (#1) | Test 54.6% (#2)"]
 
     Init --> SFT
@@ -51,6 +52,7 @@ flowchart LR
     GRPO --> DrGRPO
     GRPO --> RLOO
     GRPO --> DAPO
+    DAPO -->|"+kl=0.01"| DAPOKL
     Init --> PPO
 ```
 
@@ -93,13 +95,13 @@ rl-posttraining-lab/
 ├── src/
 │   ├── rewards/             # verifier.py (有理数精确验证) & math_verifier.py (math-verify 符号验证)
 │   ├── rollout/             # hf_backend.py (左填充批量生成)、pool.py (断点续采池)、checkpoints.py
-│   ├── algos/               # sft / rsft / dpo / grpo (含 Dr.GRPO, RLOO, DAPO) / ppo (ValueHead+GAE)
+│   ├── algos/               # sft / rsft / dpo / grpo (含 Dr.GRPO, RLOO, DAPO, DAPO-KL) / ppo (ValueHead+GAE)
 │   ├── eval/                # gsm8k.py (Val 贪心)、sampling.py & pass_at_k.py、final_test.py (--final)
 │   └── monitor/             # forge.py、experiments.py、plots.py、final_plots.py、case_review.py
 ├── scripts/                 # 薄封装 CLI 入口（下载、训练、评测、报表出图、Forge 同步、冒烟）
 ├── tests/                   # 474 条离线 CPU 单元测试 + 5 个 --run-gpu 可选 GPU 集成测试
 └── reports/
-    ├── runs/                # 10 条冻结 Val-500 注册 YAML
+    ├── runs/                # 11 条冻结 Val-500 注册 YAML（10 主线 + DAPO-KL）
     ├── sampling_runs/       # Initial & GRPO Pass@k 采样评测注册 YAML
     ├── final_runs/          # 20 条 E6 --final 盲测注册 YAML (gsm8k_test + math500_test)
     └── notes/               # 阶段笔记 YAML 与核心学习/面试手册 learning_notes.md
@@ -135,7 +137,7 @@ uv run python scripts/train_rsft.py --config configs/rsft_gsm8k_seed42.yaml --po
 uv run python scripts/train_rsft.py --config configs/rsft_matched_gsm8k_seed42.yaml --pool-summary <pool_summary.json>
 uv run python scripts/train_dpo.py  --config configs/dpo_gsm8k_seed42.yaml --pool-summary <pool_summary.json>
 
-# 5. 在线 RL 训练（GRPO / Dr.GRPO / RLOO / DAPO 共用 train_grpo.py，YAML 驱动消融）
+# 5. 在线 RL 训练（GRPO / Dr.GRPO / RLOO / DAPO / DAPO-KL 共用 train_grpo.py，YAML 驱动消融）
 uv run python scripts/train_grpo.py --config configs/grpo_gsm8k_seed42.yaml
 uv run python scripts/train_grpo.py --config configs/dr_grpo_gsm8k_seed42.yaml
 uv run python scripts/train_grpo.py --config configs/rloo_gsm8k_seed42.yaml

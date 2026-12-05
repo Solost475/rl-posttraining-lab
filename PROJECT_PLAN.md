@@ -84,7 +84,7 @@
 | --- | --- | --- |
 | 训练题库 | GSM8K `train` 留出验证集后 **6,973 题** | 固定 seed=42 划分，5-gram 去重审计通过；提供题目与参考答案 |
 | 验证集 | GSM8K `train` 固定留出 **500 题** | 调参、周期监控、贪心对比、`Pass@k` 与固定初始难度分层 |
-| 最终测试（封存） | GSM8K `test`（1,319 题）、MATH-500 | 方案冻结前禁止读取 |
+| 最终测试（封存） | GSM8K `test`（1,319 题）、MATH-500 | 方案冻结前禁止读取（10 组主线已于 2026-12-04 经 `--final` 完成唯一盲测；`DAPO-KL` 待确认） |
 | 可选难度扩展 | MATH `train` Level 1–3 | 若 GSM8K 上归一化消融差异过小，用于放大长度方差 |
 
 **各方法的数据流与共享采样池设计：**
@@ -209,15 +209,16 @@
 
 ```
 rl-posttraining-lab/
-├── configs/       # 实验 YAML（数据、验证器、贪心/采样评测、采样池、SFT/RSFT/DPO/GRPO/PPO）
-├── data/          # GSM8K 划分去重脚本与带 SHA-256 的 manifest
+├── README.md      # 仓库门面总览、三基准成绩单、核心发现与复现命令
+├── configs/       # 实验 YAML（数据、验证器、贪心/采样/终评、采样池、SFT/RSFT/DPO/GRPO/DAPO/DAPO-KL/PPO）
+├── data/          # GSM8K 与 --final 封存测试集准备脚本、去重审计与带 SHA-256 的 manifest
 ├── src/
-│   ├── rewards/   # \boxed{} 提取、有理数规范化与容差验证器
+│   ├── rewards/   # verifier.py（\boxed{} 有理数验证器）与 math_verifier.py（math-verify 符号验证器）
 │   ├── rollout/   # HF 贪心/批量左填充采样后端、离线共享采样池、checkpoint 血统校验
-│   ├── algos/     # sft、rsft、dpo、grpo（含 rloo 与消融开关）、ppo（含 value head 与 GAE）
-│   ├── eval/      # 贪心评测、无偏 Pass@k、组内方差统计与固定难度分层评测
-│   └── monitor/   # Forge 云同步、周期监控、实验对比与双栏案例复核
-├── tests/         # 离线 CPU 单元测试（默认快速运行）与显式 --run-gpu 集成测试
-├── scripts/       # 数据准备、采样池生成、各算法训练、贪心/采样评测、云同步与报表生成
-└── reports/       # 版本化实验登记（runs / sampling_runs）、阶段笔记与 learning_notes.md
+│   ├── algos/     # sft、rsft、dpo、grpo（含 Dr.GRPO/RLOO/DAPO/DAPO-KL 开关）、ppo（ValueHead+GAE）
+│   ├── eval/      # gsm8k.py（Val 贪心）、sampling.py & pass_at_k.py、final_test.py（--final 盲测）
+│   └── monitor/   # Forge 云同步、周期监控、实验对比、plots/final_plots 出图与双栏案例复核
+├── tests/         # 474 条离线 CPU 单元测试与 5 个显式 --run-gpu 集成测试
+├── scripts/       # 数据准备、采样池生成、各算法训练、贪心/采样/终评评测、云同步与报表生成
+└── reports/       # 版本化实验登记（runs / sampling_runs / final_runs）、阶段笔记与 learning_notes.md
 ```
