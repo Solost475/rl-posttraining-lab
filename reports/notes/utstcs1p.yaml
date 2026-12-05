@@ -1,0 +1,26 @@
+stage: E4
+algorithm: DAPO-KL
+job_type: train
+run_id: utstcs1p
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: >-
+  严格单变量消融对照 E4 DAPO（nmfasw6q）：保持 925 轮采样 × 4 题 × 8 条 = 3,700 道同顺序训练题、
+  29,600 条在线生成预算、seed=42、lr=1e-6、Clip-Higher [0.8, 1.28]、length_norm=token_mean、
+  use_std_norm=true 与 dynamic_sampling=true 完全一致，仅将 kl_beta 从 0.0 调整为 0.01
+  （ref_model 卸载 CPU，且仅对凑批后的有效混合组计算 ref_logprobs），检验能否在保持动态采样提速
+  与高新题解锁的同时压低 0.5B 小模型的熵收缩与遗忘翻转。
+observations:
+  - 完成全部 925 rollout steps（29,600 条在线生成、8,618,353 生成 token；其中 1,439/3,700 = 38.9% 的零方差组共 3,173,537 token = 36.8% 被动态过滤跳过 old/ref/反传，采样 token 与耗时 100% 入账），共攒满 566 个纯混合组有效 batch × 2 轮更新 = 1,132 个连续优化器步（360 个采样步仅缓冲未反传）。
+  - 保留大部分动态采样提速收益：ref_logprobs 因仅作用于有效混合批仅耗 774.5s（12.9 分钟，约为标准 GRPO 1,269.0s 的 61%）；总计算 16,476.8s（4.58h：rollout 10,637.0s + old_lp 468.0s + ref_lp 774.5s + policy_update 4,597.4s），端到端 16,859.1s（4.68h）——仅比 DAPO（4.41h）慢 16.2 分钟，仍比 GRPO（5.80h）和 PPO（5.79h）节省 1.11–1.12 小时（提速 19.2%）。
+  - 峰值显存 9.93 GiB allocated / 10.71 GiB reserved（稳态 5.58 GiB，与 GRPO/PPO 持平），0 次非有限 loss 或梯度事件，7 个校验 checkpoint（step-000208 至 step-001132）全部落盘通过校验；Step 1 实测 kl_mean == approx_kl_old_new == 0.00019320748627957982（零假 KL 漂移）。
+  - 在线 T=1.0 采样正确率创全项目新高：6 段（1-150 / 151-300 / 301-450 / 451-600 / 601-750 / 751-925）攀升 54.04% → 58.65% → 61.60% → 62.50% → 61.40% → 64.11%（略超 DAPO 63.79%，明显高于 GRPO 61.66% 与 PPO 61.61%）；全对组 17.2% → 31.6%，格式失败 1.98% → 0.05%，在线截断 6.04% → 2.50%。
+  - KL 锚定精准止住熵腰斩与参考 Loss 漂移：k3 KL 从 0.0131 平稳收敛至 0.0665（全期均值 0.0530），在线策略熵维持在 0.1801–0.2249 nats（末段 0.2079，近 DAPO 0.1076 的两倍），固定验证集 4,000-tok 采样熵从 0.3766 温和降至 0.2427（-35.5%，对比 DAPO 0.1813 / -51.9%），验证集参考 loss 稳锁在 0.8332（对比 DAPO 1.1346）。
+  - 自动完成的 500 题冻结验证集贪心评测（run zz3jd9o8）达 350/500 = 70.0%（+8.20 pp vs Initial p=1.89e-4，+3.40 pp vs DAPO，+0.60 pp vs GRPO，-0.40 pp vs PPO）。
+hypotheses_pending_verification:
+  - 仅在 DAPO 中加回轻量 kl_beta=0.01 就将 Val-500 贪心从 66.6%（80↑/56↓）抬升至 70.0%（79↑/38↓），近乎完整保住新题解锁数并将遗忘翻转压降 18 题（复刻 PPO 80↑/37↓），同时保持 19.2% 端到端提速，支持“0.5B 小模型 DAPO 需配轻量 KL 锚定”的预测；是否同样在未见分布（GSM8K test 与 MATH-500）上压低 DAPO 的高遗忘翻转（135↓ / 49↓），待用户确认是否执行 --final 盲测验证。
+limitations:
+  - 单 seed（42）；仅测了 kl_beta=0.01 单点（对照 0.0），尚未在 --final 封存测试集上评测。
+next_actions:
+  - 同步 Forge 阶段笔记，更新 Val-500 总表/高清 PNG、PROGRESS.md、PROJECT_PLAN.md、README.md 与 P0 learning_notes.md，向用户汇报并请示是否对 DAPO-KL 补跑 --final 双盲测。
+owner_causal_conclusions: []

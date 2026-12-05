@@ -1,0 +1,33 @@
+stage: E4
+algorithm: DAPO-KL
+job_type: eval
+run_id: zz3jd9o8
+source_training_run_id: utstcs1p
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: >-
+  在冻结 500 题验证集同协议（bs=1 贪心，max_new_tokens=512）下评测单变量消融 E4 DAPO-KL
+  （kl_beta=0.01，step-001132），直接对比 E4 DAPO（kl_beta=0.0，66.6%）及全链路其余 9 组方法。
+observations:
+  - 完成 500/500 题同协议贪心评测：准确率达 350/500 = 70.0%（95% Wilson CI [65.84%, 73.85%]），成为全项目第二个突破 70% 大关的方法及无 Critic 在线 RL 验证集最高分（仅次于 PPO 70.4% 2 题）。
+  - 同题配对比较（全部 comparable=true，精确双侧 McNemar）：
+    - vs Initial（61.8%）：+8.20 pp（79↑ / 38↓，p = 1.89e-4 < 0.001，强统计显著；Medium +9.55 pp p=0.0135、Hard +10.86 pp p=0.0097 双显著）；
+    - vs SFT（48.6%）：+21.40 pp（141↑ / 34↓，p = 1.10e-16）；
+    - vs RSFT（60.8%）：+9.20 pp（82↑ / 36↓，p = 2.76e-5）；
+    - vs RSFT-Matched（59.6%）：+10.40 pp（80↑ / 28↓，p = 5.65e-7）；
+    - vs DPO（66.0%）：+4.00 pp（66↑ / 46↓，p = 0.0721）；
+    - vs DAPO（66.6%，kl_beta=0.0）：+3.40 pp（74↑ / 57↓，p = 0.1619；三层难度全线领先）；
+    - vs RLOO（66.6%）：+3.40 pp（62↑ / 45↓，p = 0.1215）；
+    - vs Dr.GRPO（67.0%）：+3.00 pp（57↑ / 42↓，p = 0.1591）；
+    - vs GRPO（69.4%）：+0.60 pp（59↑ / 56↓，p = 0.8522）；
+    - vs PPO（70.4%）：-0.40 pp（49↑ / 51↓，p = 0.9204）。
+  - 精准验证“保解锁、砍遗忘”翻转机制：对比 Initial，DAPO (kl=0) 为 80↑/56↓，DAPO-KL (kl=0.01) 为 79↑/38↓（仅少解锁 1 题，但遗忘翻转减少 18 题，几乎复刻 PPO 的 80↑/37↓）；此前 29 道“Initial=GRPO=PPO 全对、唯独 DAPO 错”的题中，DAPO-KL 救回 23/29（79.3%）；DAPO 相对 Initial 退步的 56 题中救回 38/56（67.9%）。
+  - 按 E0.5 固定难度分层：Easy 98.36%（120/122，并列全榜第 1，vs DAPO +0.82 pp）、Medium 87.90%（138/157，全榜第 2，vs DAPO +5.73 pp、vs GRPO +6.37 pp）、Hard 41.63%（92/221，全榜第 2，vs DAPO +3.17 pp、微超 PPO 41.18%）。
+  - 结局与长度分布：format_failure = 0、parse_failure = 0（双清零）、truncated = 15（3.0%）；总均长 269.7 tok、中位数 254.0、P95 = 441.1 tok；正解均长从 DAPO 的 238.0 恢复至 247.1 tok（+9.1 tok），错解均长 301.3 tok（仍较标准 GRPO 321.7 短 20.4 tok）；独立终评验证 loss = 0.8320（ppl = 2.2980，tok_acc = 0.8317，8,000-tok 采样熵 = 0.2893；训练末步 4,000-tok 监控熵 = 0.2427）。
+hypotheses_pending_verification:
+  - 在 0.5B 模型上，DAPO + kl_beta=0.01 在 Val-500 上实现了无 Critic 方法最高准确率（70.0%）与近 PPO 级别低遗忘（38↓ vs 37↓），同时保持 19.2% 训练提速（4.68h vs 5.79h）；其未见域内（GSM8K test）与跨域（MATH-500）泛化收益有待显式 --final 评测进一步检验。
+limitations:
+  - 单 seed（42）；在 n=500 上相对 DAPO 的 +3.40 pp（p=0.162）与相对 DPO 的 +4.00 pp（p=0.072）尚未跨过 0.05 显著性阈值，需更大样本测试集（GSM8K test n=1,319）或多 seed 提高检验把握度。
+next_actions:
+  - 同步 Forge 笔记，更新 11 组 Val-500 总表、高清 PNG 与 P0 learning_notes.md，待用户确认是否对 DAPO-KL 补跑 --final 双盲测。
+owner_causal_conclusions: []
