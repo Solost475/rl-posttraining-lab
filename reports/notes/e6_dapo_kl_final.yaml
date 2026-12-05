@@ -1,0 +1,42 @@
+stage: E6
+algorithm: DAPO-KL
+job_type: final_eval
+benchmarks:
+  - gsm8k_test
+  - math500_test
+date: 2026-12-05
+source_training_run_id: utstcs1p
+source_validation_run_id: zz3jd9o8
+forge_run_ids:
+  gsm8k_test: final-3d119d6445ef1cde
+  math500_test: final-e5e82a3fb737ef15
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: >-
+  在用户显式 --final 授权下，为 2026-12-05 完成的单变量消融模型 DAPO-KL（kl_beta=0.01，
+  step-001132）补跑同协议 GSM8K test（1,319 题）与跨域 MATH-500（500 题）终评，
+  直接检验“加回温和 kl_beta=0.01 压低遗忘翻转”的假设是否外推至未见域内与跨域分布。
+chronology_note: >-
+  主线 10 组模型已于 2026-12-04 首次 --final 解封（见 e6_final_eval.yaml）；
+  本次仅追加评测 DAPO-KL 单一模型（共享完全相同的 protocol_fingerprint），
+  如实注明该单变量消融晚于主线 10 组首评提出。
+observations:
+  - 协议指纹完全一致：gsm8k_test 为 8d3ba573f678ae52...（11/11 一致），math500_test 为 e0bb54ac72c7662d...（11/11 一致）；22/22 条注册 YAML 均已同步私有 Forge。
+  - GSM8K test（1,319 题，bs=32，512 tok）：DAPO-KL 达 711/1,319 = 53.90%（95% Wilson CI [51.21%, 56.58%]，Val→Test 落差 -16.10 pp）；fmt_fail=0、parse_fail=5、truncated=45、mean=281.0 tok（P95 466.1；正解 252.9 / 错解 297.8）、耗时 369.7s / 370,668 tok。
+  - GSM8K test 精确双侧 McNemar：vs Initial +5.31 pp（194↑/124↓, p=1.03e-4*）；vs SFT +18.42 pp（p=3.97e-35*）；vs RSFT +4.25 pp（p=0.00186*）；vs RSFT-Matched +4.85 pp（p=2.75e-4*）；vs DPO +4.09 pp（185↑/131↓, p=0.00281*，至此 5/6 在线 RL 显著胜 DPO）；vs DAPO -0.53 pp（164↑/171↓, p=0.743）；vs PPO -0.68 pp（141↑/150↓, p=0.639）；vs GRPO -1.14 pp（141↑/156↓, p=0.417）；vs Dr.GRPO +0.91 pp（p=0.520）；vs RLOO +1.74 pp（p=0.192）。
+  - 跨域 MATH-500（500 题，bs=16，1,024 tok）：DAPO-KL 达 181/500 = 36.20%（95% Wilson CI [32.11%, 40.50%]），登顶全部 11 组模型第 1！fmt_fail=0、parse_fail=0、truncated=59（11.8%，全 11 组最低！）、mean=504.9 tok（全非 SFT 最短，比 Initial 566.2 短 61.3 tok；正解 350.4 / 错解 494.7 非 SFT 最短）、耗时 559.3s / 252,468 tok。
+  - MATH-500 精确双侧 McNemar：vs Initial +5.20 pp（60↑/34↓, p=0.00955* < 0.01，成为全项目唯一相对 Initial 达统计显著的模型！）；vs SFT +22.60 pp（p=2.28e-22*）；vs RSFT +5.40 pp（p=0.00863*）；vs RSFT-Matched +7.40 pp（p=4.45e-4*）；vs RLOO +4.60 pp（p=0.0250*）；vs DPO +3.80 pp（52↑/33↓, p=0.05025）；vs DAPO +3.20 pp（62↑/46↓, p=0.149）；vs GRPO +2.80 pp（p=0.170）；vs PPO +2.60 pp（p=0.228）；vs Dr.GRPO +1.40 pp（p=0.566）。
+  - MATH-500 难度与学科：Level 1 76.7% (33/43)、Level 2 61.1% (55/90, 全榜断层第 1，较 Initial +12.2 pp)、Level 3 44.8% (47/105, 并列第 1)、Level 4 26.6% (34/128)、Level 5 9.0% (12/134，Dr.GRPO 仍为 L5 第 1 的 14.9%)；学科上 Prealgebra 48.8% (#1)、Intermediate Algebra 22.7% (#1)、Geometry 36.6% (并列 #1)、Counting & Probability 31.6% (并列 #1 零掉点)、Algebra 54.0%、Number Theory 24.2%、Precalculus 17.9%。
+  - 预测质量抽检：500 条 MATH-500 预测中 0 条清洗后近同串误判；随机抽检 15 道相对 Initial 胜出的 correct 样本（含 math500-test-0179 等价平面方程、math500-test-0435 L5 区间并集），15/15 均为真确数学匹配。
+  - 三基准一致验证“压低遗忘翻转（↓）”：对比 Initial，DAPO (kl=0) → DAPO-KL (kl=0.01) 的配对翻转为 Val-500 80↑/56↓ → 79↑/38↓（↓ 降 18 题，救回 38/56=67.9%）、GSM8K test 212↑/135↓ → 194↑/124↓（↓ 降 11 题，救回 80/135=59.3%）、MATH-500 59↑/49↓ → 60↑/34↓（↓ 降 15 题，救回 28/49=57.1%）。
+  - 11 模型跨基准相关性：Val↔Test ρ=0.897 / r=0.957（去 SFT n=10: 0.863 / 0.884）；Test↔MATH-500 ρ=0.818 / r=0.958（去 SFT n=10: 0.758 / 0.749）；Val↔MATH-500 ρ=0.939 / r=0.936（去 SFT n=10: 0.918 / 0.861）。
+  - 本次追加成本：623,136 tok / 928.9s（15.5 min）；累计 22 条 E6 正式盲测总成本 7,010,354 tok / 9,679.7s（2.69h），含 12-04 重启中断重跑 0wnb7fcp（395,400 tok / 340.6s）共 7,405,754 tok / 10,020.3s（2.78h）。
+hypotheses_pending_verification:
+  - 温和 KL（0.01）叠加 DAPO 的 token_mean 与动态采样，在抑制小模型表征漂移的同时把竞赛数学推理压缩得更紧致（MATH-500 均长降 61.3 tok、截断降至 11.8%），从而在 Level 2–3 上显著减少中途跑偏与截断；而在域内 GSM8K test 上，KL 同步轻微收窄了激进探索（212↑→194↑），与遗忘下降（135↓→124↓）大致抵消。
+limitations:
+  - 单一训练种子（seed=42），未覆盖跨种子方差。
+  - 在 MATH-500 与 GSM8K test 上，DAPO-KL 与 DAPO 直接两两比较的差值（+3.20 pp p=0.149；-0.53 pp p=0.743）单 seed 下尚未达 0.05 显著阈值。
+  - DAPO-KL 属于主线 10 组首次 --final 解封后追加的单变量消融，非首次盲测前冻结的原始集合。
+next_actions:
+  - 全部 11×3 实验矩阵已 100% 齐平收官；后续如需扩展可优先补跑多 seed（43, 44）。
+owner_causal_conclusions: []

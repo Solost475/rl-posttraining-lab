@@ -28,7 +28,7 @@
 
 ## 当前任务与阶段
 
-当前任务：**E0–E6 主线（10 组模型 × Val-500 / GSM8K test / MATH-500，12 张高清 PNG）与可选单变量消融 `E4 DAPO-KL`（`kl_beta=0.01`，Forge `utstcs1p` / `zz3jd9o8`）均已完成验收！`DAPO-KL` 在 `Val-500` 上以 **`4.68h`（比 GRPO/PPO 提速 `19.2%`）** 冲上 **`70.0%`（350/500，`+8.20 pp vs Initial, p=1.89e-4`，无 Critic 第 1）**，将相对 Initial 的翻转从 `DAPO` 的 `80↑/56↓` 精准改善为 **`79↑/38↓`**（遗忘减少 18 题，复刻 PPO `80↑/37↓`），在线 `T=1.0` 创全榜新高 **`64.11%`**。待用户确认是否仅对 `DAPO-KL` 追加 `--final` 双盲测（`GSM8K test` + `MATH-500`）。**
+当前任务：**全项目 11×3 实验矩阵 100% 齐平收官！全部 11 组模型（10 组主线 + `DAPO-KL` 单变量消融）已完成 `GSM8K Val-500`（11/11）、`Pass@k`（2 组）与 `--final` 双盲测（`GSM8K test 1,319` + 跨域 `MATH-500`，22/22 全部同步私有 Forge），12 张 200-DPI 高清 PNG 视觉复核零重叠。最新 `DAPO-KL`（`kl_beta=0.01`，`4.68h` 省时 `19.2%`）在 3/3 基准上一致压低 `↓` 遗忘翻转（`56↓→38↓` / `135↓→124↓` / `49↓→34↓`），`GSM8K test` 达 `53.90%`（显著胜 DPO `+4.09 pp, p=0.0028`），跨域 `MATH-500` 更以 `36.20%`（181/500，`+5.20 pp, p=0.0095*`）登顶全榜第 1 且成为唯一显著超越基模的方法！**
 
 | 部分 | 状态 | 验收依据或待完成事项 |
 | --- | --- | --- |
@@ -47,7 +47,7 @@
 | E1 DPO 训练、监控与同协议验证 | 已完成（单seed配置） | 复用 3,697 混合组对（`beta=0.1, lr=5e-7, 463步`），验证贪心 **66.0%**（超 Initial **+4.2 pp**、超 RSFT **+5.2 pp**，Hard 难题 **+7.69 pp**，无长度膨胀） |
 | E2 RSFT-Matched 同题池严格对照 | 已完成（单seed配置） | 同 3,697 混合题、同 `chosen`（1,089,194 tok）、同 463 步，验证贪心 **59.6%**（298/500）；同题池下 DPO 净胜 **`+6.40 pp`**（McNemar `p=0.00516`，Hard `+10.41 pp`） |
 | E1 GRPO 在线 RL 训练与同协议验证 | 已完成（925 轮等预算正式版） | 等生成预算 925 轮正式版（3,700 题 / 8.84M tok / 1,850 步）达 **`69.4%`**（+7.60 pp vs Initial, `p=0.0011`；+3.40 pp 反超 DPO；Hard 45.70% 暴涨 +14.93 pp；0 格式/解析失败、截断降至 8）；早期 150 轮试跑已从正式对比库退役 |
-| E1–E6 方法比较、消融与最终盲测 | 已完成（11 条 Val-500 [含 DAPO-KL] + 20 条 E6 `--final` 盲测 + 12 张高清 PNG） | 已完成 10 组主线冻结模型三基准终评（20/20 同步 Forge）及单变量消融 **`DAPO-KL`（`Val-500 = 70.0%`，`79↑/38↓`）** 验收；`DAPO-KL` 是否追加 `--final` 双盲测待用户确认 |
+| E1–E6 方法比较、消融与最终盲测 | 已完成（11×3 全矩阵齐平：11 `Val-500` + 22 `--final` + 12 PNG） | 全部 11 组模型（含 `DAPO-KL`）均已完成三基准同协议评测并 22/22 同步私有 Forge；`DAPO-KL` 跨域 `MATH-500` 达 **`36.20%` (#1, `p=0.0095*`)**、`GSM8K test` **`53.90%`** |
 
 ## 已完成记录
 
@@ -862,4 +862,17 @@ GPU 检查实际使用：
 - **完成内容**：核验 `HEAD == origin/main`（`b45d54a`）及全部 `reports/runs/`（11 条）、`reports/sampling_runs/`（2 条）、`reports/final_runs/`（20 条）与 12 张 PNG 后，补齐 [README.md](README.md)（首段 11 组口径、Mermaid `DAPO-KL` 节点、`runs/` 11 条注释）、[PROJECT_PLAN.md](PROJECT_PLAN.md)（封存测试集状态注记与第 11 节仓库结构树）、[reports/notes/learning_notes.md](reports/notes/learning_notes.md)（表 2 成本口径提醒、DAPO/终局 STAR 叙述与 Q32 补入 `DAPO-KL` 闭环）及本文件尾部验收条件中的细节口径差。
 - **验证结果**：`git diff --cached --check` 无空白错误、所有本地 Markdown 链接存在、零密钥泄漏。
 
-**验收条件：** 全项目 E0–E6 全部 **11 组 `Val-500` 评测（10 组主线 + `DAPO-KL` 单变量消融）**、2 组 `Pass@k` 采样评测与 **20 条 E6 `--final` 盲测**均已落盘校验、同步私有 Forge、视觉复核 12 张高清 PNG、更新 [README.md](README.md) / P0 [learning_notes.md](reports/notes/learning_notes.md) / [PROJECT_PLAN.md](PROJECT_PLAN.md) / `PROGRESS.md`，并通过离线检查（`474 passed, 5 skipped`）与 Git 推送 `origin/main`（`DAPO-KL` 是否追加 `--final` 双盲测待用户确认）。
+### 2026-12-05：补齐 `E6 DAPO-KL`（`kl_beta=0.01`）`--final` 双盲测（`GSM8K test 53.90%` / **跨域 `MATH-500 36.20%` 登顶全榜第 1！**），11×3 全矩阵 100% 齐平收官
+
+- **授权与时序说明**：按用户明确授权执行 `--final` 盲测（仅评测新增 `DAPO-KL` `step-001132`，跳过其余 10 个既有模型）；主线 10 组于 2026-12-04 首次解封，本次为 2026-12-05 追加的假设驱动单变量复核（协议指纹完全一致：`gsm8k_test` `8d3ba573f678ae52...`、`math500_test` `e0bb54ac72c7662d...`）。
+- **`GSM8K test`（1,319 题，`bs=32`，512 tok）**：Forge `final-3d119d6445ef1cde`，登记 [reports/final_runs/gsm8k_test/dapo_kl.yaml](reports/final_runs/gsm8k_test/dapo_kl.yaml)：
+  - **`711/1,319 = 53.90%`**（95% Wilson CI `[51.21%, 56.58%]`，`fmt=0, parse=5, trunc=45, mean=281.0 tok` [正解 `252.9` / 错解 `297.8`]，耗时 `369.7s` / `370,668 tok`）。
+  - 精确双侧 McNemar：vs Initial **`+5.31 pp`（`194↑/124↓, p=1.03e-4*`）**；vs DPO **`+4.09 pp`（`185↑/131↓, p=0.00281*`）**（至此 **5/6 在线 RL 显著胜 DPO**）；vs `DAPO` `−0.53 pp (p=0.743)`、vs `PPO` `−0.68 pp (p=0.639)`、vs `GRPO` `−1.14 pp (p=0.417)`（前四名统计打平）。
+- **跨域 `MATH-500`（500 题，`bs=16`，1,024 tok）**：Forge `final-e5e82a3fb737ef15`，登记 [reports/final_runs/math500_test/dapo_kl.yaml](reports/final_runs/math500_test/dapo_kl.yaml)：
+  - **`181/500 = 36.20%`（全 11 组第 1！）**（95% Wilson CI `[32.11%, 40.50%]`，`fmt=0, parse=0`，**截断 `59/500 = 11.8%` 全榜最低**，**均长 `504.9 tok` 非 SFT 最短** [正解 `350.4` / 错解 `494.7`]，耗时 `559.3s` / `252,468 tok`）。
+  - 精确双侧 McNemar：vs Initial **`+5.20 pp`（`60↑/34↓, p=0.00955* < 0.01`，全项目唯一在 `MATH-500` 上统计显著超越 `Initial` 的模型！）**；vs RSFT `+5.40 pp (p=0.0086*)`；vs RSFT-Matched `+7.40 pp (p=4.45e-4*)`；vs RLOO `+4.60 pp (p=0.0250*)`；vs DPO `+3.80 pp (p=0.0503)`；vs DAPO `+3.20 pp (p=0.149)`。
+  - 分层与抽检：`Level 2` **`61.1%`（55/90，较 Initial `+12.2 pp`）**、`Level 3` `44.8%`（并列 #1）、`Prealgebra 48.8% (#1)`、`Interm. Alg. 22.7% (#1)`、`Geometry 36.6%` & `Counting & Prob. 31.6%` 并列 #1；`0` 近同串误判，随机抽检 15 道胜出题 **15/15 真确匹配**（含 `math500-test-0179` 等价平面方程）。
+- **三基准一致验证“压低遗忘翻转（`↓`）”**：`DAPO (kl=0) → DAPO-KL (kl=0.01)` 相对 `Initial` 翻转：Val `80↑/56↓ → 79↑/38↓`（救回 `38/56=67.9%`）、Test `212↑/135↓ → 194↑/124↓`（救回 `80/135=59.3%`）、MATH `59↑/49↓ → 60↑/34↓`（救回 `28/49=57.1%`）。
+- **成本与产物验证**：本次追加 `623,136 tok / 928.9s (15.5 min)`；累计 22 条正式 E6 盲测 **`7,010,354 tok / 9,679.7s (2.69h)`**（含 12-04 中断 `0wnb7fcp` 总计 `7,405,754 tok / 2.78h`）。优化 [src/monitor/final_plots.py](src/monitor/final_plots.py) 中 `DAPO-KL` 散点标签偏移并重绘 4 张 11 模型高清 PNG（视觉复核零重叠）；`ruff check` / `ruff format --check`（89 文件）全绿，`pytest -q` → **474 passed, 5 skipped**；新增阶段笔记 [e6_dapo_kl_final.yaml](reports/notes/e6_dapo_kl_final.yaml)，同步更新 `README.md`、`PROJECT_PLAN.md`、`learning_notes.md` 与本文件。
+
+**验收条件：** 全项目 E0–E6 **11×3 全矩阵（11 组 `Val-500` + 2 组 `Pass@k` + 22 条 `--final` 盲测）** 100% 落盘校验、同步私有 Forge、视觉复核 12 张高清 PNG、全套文档一致更新、离线测试 **`474 passed, 5 skipped`** 并推送至 `origin/main`。
