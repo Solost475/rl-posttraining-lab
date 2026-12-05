@@ -402,18 +402,19 @@ def plot_generalization_scatter(
         "shrinkB": 4,
     }
 
-    # 为密集聚类点显式配置偏移与对齐方向，避免 10 个方法标签互相遮挡。
+    # 为密集聚类点显式配置偏移与对齐方向，避免 11 个方法标签互相遮挡。
     left_offsets: dict[str, tuple[float, float, str]] = {
         "SFT": (10, -2, "left"),
         "RSFT-Matched": (-12, -16, "right"),
         "RSFT": (-12, 16, "right"),
         "Initial": (-2, -24, "center"),
-        "DPO": (10, -22, "left"),
+        "DPO": (4, -24, "center"),
         "RLOO": (-18, 6, "right"),
-        "Dr.GRPO": (26, -12, "left"),
+        "Dr.GRPO": (20, -24, "left"),
         "DAPO": (-12, 22, "right"),
+        "DAPO-KL": (18, -8, "left"),
         "GRPO": (-2, 26, "center"),
-        "PPO": (12, 12, "left"),
+        "PPO": (14, 14, "left"),
     }
     right_offsets: dict[str, tuple[float, float, str]] = {
         "SFT": (10, -2, "left"),
@@ -422,10 +423,11 @@ def plot_generalization_scatter(
         "Initial": (-14, 14, "right"),
         "DPO": (-6, 18, "center"),
         "RLOO": (0, -20, "center"),
-        "Dr.GRPO": (0, 14, "center"),
+        "Dr.GRPO": (-12, 14, "right"),
         "DAPO": (-4, -22, "center"),
-        "PPO": (2, 18, "center"),
-        "GRPO": (12, -2, "left"),
+        "DAPO-KL": (2, 15, "center"),
+        "PPO": (14, 12, "left"),
+        "GRPO": (14, -4, "left"),
     }
 
     # 左图：GSM8K Val-500 vs Test-1319
