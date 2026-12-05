@@ -1,0 +1,174 @@
+# rl-posttraining-lab
+
+在单张 **NVIDIA RTX 5070 Ti（16GB，Blackwell `sm_120`）** 上，以同一个指令微调基模 **`Qwen2.5-0.5B-Instruct`**（记作 `Initial`，固定 commit `7ae55760`）为起点，用**严格等生成预算（~`8.5M` token）**与**原生 PyTorch 白盒实现**，系统对比 **10 组数学推理后训练方法**，并在方案冻结后完成封存 **`GSM8K test`（1,319 题）** 与跨域 **`MATH-500`（500 题）** 唯一一次 `--final` 盲测。
+
+> **协作与透明度说明**：本项目采用 **AI 白盒实现 + 带读模式**（见 [AGENTS.md](AGENTS.md)）——基础设施与核心算法均以高可读、带中文注释的原生 PyTorch 编写（不依赖黑盒 Trainer 调包），配有 **473 条离线单元测试**；研究问题设计、公平预算对齐、验证器人工核对与实验决策由项目负责人主导。所有结果均来自本地不可变 JSON/JSONL，并同步至私有 Forge（W&B 协议）项目。
+
+---
+
+## 核心结果总览（三基准成绩单）
+
+- **平时验证集（`GSM8K Val-500`）**：`train` 固定留出 500 题，`bs=1` 贪心，`max_new_tokens=512`，全部调参与消融仅在此完成。
+- **同科封存盲测（`GSM8K test`, `--final`）**：官方 1,319 题（与训练/验证集精确及 5-gram `≥0.9` 重叠均为 **0/0**），`bs=32` 左填充贪心，512 tok。
+- **跨域零样本盲测（`MATH-500`, `--final`）**：500 道高中竞赛数学（Level 1–5，仅在 GSM8K 上训练），`bs=16` 左填充贪心，1,024 tok，`math-verify==0.9.0` 符号验证。
+
+| 梯队 | 方法 | 生成预算 / 端到端耗时 | GSM8K Val-500 | **GSM8K Test-1,319** | Test Δ vs Initial (`p`) | **Test Δ vs DPO (`p`)** | **MATH-500** | MATH L5 (134) |
+| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **第一梯队**<br>（在线 RL 三强） | **GRPO** | 8.84M tok / 5.80h | 69.4% (347) | **55.04% (726, #1)** | **`+6.44 pp`** (`1.5e-6*`) | **`+5.23 pp`** (`7.0e-5*`) | 33.40% (167, #3) | 11.2% |
+| | **PPO** | 8.68M tok / 5.79h | **70.4% (352, #1)** | **54.59% (720, #2)** | **`+5.99 pp`** (`4.2e-6*`) | **`+4.78 pp`** (`2.1e-4*`) | 33.60% (168, #2) | 9.7% |
+| | **DAPO** | 8.43M tok / **4.41h** | 66.6% (333) | **54.44% (718, #3)** | **`+5.84 pp`** (`4.2e-5*`) | **`+4.62 pp`** (`1.1e-3*`) | 33.00% (165, #4) | 10.4% |
+| **第二梯队**<br>（稳健在线 RL） | **Dr.GRPO** | 8.86M tok / 5.87h | 67.0% (335) | **52.99%** (699) | **`+4.40 pp`** (`7.9e-4*`) | **`+3.18 pp`** (`0.017*`) | **34.80% (174, #1)** | **14.9% (20)** |
+| | **RLOO** | 8.86M tok / 5.91h | 66.6% (333) | **52.16%** (688) | **`+3.56 pp`** (`5.8e-3*`) | `+2.35 pp` (`0.071`) | 31.60% (158) | 10.4% |
+| **第三梯队**<br>（离线 / 起点） | **DPO** | 池 8.52M / 1.62h† | 66.0% (330) | 49.81% (657) | `+1.21 pp` (`0.370`) | 基准 | 32.40% (162) | 9.7% |
+| | **RSFT** | 池 8.52M / 1.52h† | 60.8% (304) | 49.66% (655) | `+1.06 pp` (`0.434`) | `−0.15 pp` (`0.954`) | 30.80% (154) | 8.2% |
+| | **RSFT-Matched** | 池 8.52M / 1.45h† | 59.6% (298) | 49.05% (647) | `+0.45 pp` (`0.768`) | `−0.76 pp` (`0.612`) | 28.80% (144) | 8.2% |
+| | **Initial（起点）** | — | 61.8% (309) | **48.60%** (641) | 基准 (`−13.20 pp`) | `−1.21 pp` (`0.370`) | **31.00%** (155) | 9.7% |
+| **崩塌组** | **SFT（官方短解）** | 0 采样 / 0.28h | 48.6% (243) | **35.48%** (468) | **`−13.12 pp`** (`5.8e-19*`) | **`−14.33 pp`** (`9.6e-23*`) | **13.60%** (68) | 5.2% |
+
+- `*` 表示精确双侧 McNemar `p < 0.05`；`†` 离线方法共享同一个 `6,973×4` 离线采样池（`8.52M` tok，耗时 `1.28h`），所有被淘汰样本与在线 RL 零方差组（`33%–40%`）均完整计入生成预算。
+- **采样潜能（`Val-500`, `n=8, T=1.0, top_k=0`）**：`Initial` `Pass@1 = 41.18%` / `Pass@8 = 81.40%` → `GRPO` **`Pass@1 = 61.10% (+19.92 pp)`** / **`Pass@8 = 88.20% (+6.80 pp, p = 5.85e-5)`**。
+- **跨基准排名一致性**：`Val↔Test` **Spearman ρ = 0.930**（剔除 SFT `n=9`: `0.904`）；`Test↔MATH-500` **ρ = 0.867**（`n=9`: `0.817`）；`Val↔MATH-500` **ρ = 0.942**（`n=9`: `0.921`）。
+
+```mermaid
+flowchart LR
+    Init["Initial 基线\nVal 61.8% | Test 48.6% | MATH 31.0%"]
+    SFT["SFT (官方短解)\nTest 35.5% | MATH 13.6%"]
+    Pool["共享离线池\n6,973×4 (8.52M tok)"]
+    RSFT["RSFT / RSFT-Matched\nTest 49.7% / 49.1%"]
+    DPO["DPO (3,697 正负对)\nVal 66.0% → Test 49.8%"]
+    GRPO["GRPO\nTest 55.0% (#1) | MATH 33.4%"]
+    DrGRPO["Dr.GRPO\nTest 53.0% | MATH 34.8% (#1)"]
+    RLOO["RLOO\nTest 52.2% | MATH 31.6%"]
+    DAPO["DAPO (省时 24%)\nTest 54.4% | MATH 33.0%"]
+    PPO["PPO (ValueHead+GAE)\nVal 70.4% (#1) | Test 54.6% (#2)"]
+
+    Init --> SFT
+    Init --> Pool
+    Pool --> RSFT
+    Pool --> DPO
+    Init --> GRPO
+    GRPO --> DrGRPO
+    GRPO --> RLOO
+    GRPO --> DAPO
+    Init --> PPO
+```
+
+---
+
+## 核心发现（事实与待验证假设分离）
+
+1. **外部短参考解 `SFT` 导致域内掉点与跨域双峰崩塌**：`Initial` 原有分步 CoT 约 290 tok，官方短解含 `<<算式=结果>>`（`SFT` 在 `GSM8K test` 上 `98.3%` 复刻该格式，仅得 `35.48%`）；迁移至 `MATH-500` 后仍有 `21.2%` 泄漏标注，非截断均长压扁至 `162 tok` 且截断率翻倍至 **`28.8%`（144/500）**，准确率暴跌 `−17.40 pp`。同分布纯正样本 `RSFT` 可修复格式冲突，但全程停留在 `Initial` 水平。
+2. **负样本在验证集有效，但在未见测试集上在线 RL 显著拉开与离线 DPO 的泛化差距**：同题同 `chosen` 对照（`RSFT-Matched 59.6%` vs `DPO 66.0%`, `+6.4 pp, p=0.0052`）证实负样本价值；但在 0/0 重叠的 **`GSM8K test`** 上，`DPO` 遭遇全榜最大掉幅（`−16.19 pp`），仅领先 `Initial` `+1.21 pp (p=0.370)`，而 5 种等预算在线 RL 全部显著领先 `Initial`（`+3.56 ~ +6.44 pp, p < 0.006`），其中 **4/5 统计显著击败 DPO**（`p ≤ 0.017`）。
+3. **五方在线 RL 机制拆解与 `DAPO` 盲测逆袭**：
+   - `GRPO / RLOO / Dr.GRPO` 三角消融在固定 `kl_beta=0.02` 下实证 `1/σ` 是域内难题领先的主因（`GSM8K test` 上 `GRPO` 显著胜过 `RLOO` `+2.88 pp, p=0.0226`）。
+   - `PPO` 采用**共享主干 + FP32 L2 归一化零初始化 `ValueHead`（+897 参数）+ `γ=1.0, λ=1.0`**，以与 GRPO 持平的显存/耗时（`10.71 GiB / 5.79h`）盘活 `38.1%` 零方差组，Critic `EV → +0.233`，双盲测稳居前二。
+   - `DAPO`（Clip-Higher `[0.8, 1.28]` + `token_mean` + `kl_beta=0` + 等预算动态过滤 `40.2%` 零方差组）将耗时压低 **24%（`4.41h`）**，在 `GSM8K test` 上与 `GRPO`/`PPO` 统计打平（`54.44%`, `p ≥ 0.691`），且截断数 **`27/1,319 (2.0%)` 为全榜最低**；同时在三套基准上均呈现最高双向翻转（Val `80↑/56↓`、Test **`212↑/135↓`**、MATH **`59↑/49↓`**）。
+4. **跨域 `MATH-500`：负反馈 6/6 正向迁移，`Dr.GRPO` 登顶**：全部 6 种带负反馈方法高于 `Initial (31.00%)`，3 种纯正向/SFT 方法低于 `Initial`；相对 `RSFT-Matched (28.80%)`，`Dr.GRPO`（`+6.00 pp, p=0.0035`）、`PPO`（`+4.80 pp, p=0.0323`）、`GRPO`（`+4.60 pp, p=0.0265`）均显著胜出。*待验证假设*：`Dr.GRPO` 训练 KL 最低（`0.023`）且不叠加 `1/σ` 对 GSM8K 特定难题加权，最小化了对竞赛数学先验的扰动。
+5. **真实 `−13.2 pp` `Val → Test` 偏移**：`Initial` 由 `61.8% → 48.60%`（吻合公开 `Qwen2.5-0.5B-Instruct` 官方 GSM8K test ~49%）；在 `Val-500` 前 64 题实测 `bs=1` 与 `bs=32` 贪心均为 **`38/64 (59.4%)`**，排除批推理偏差。*待验证假设*：`Val-500` 切分自 `GSM8K train`，基模官方预训练/微调可能接触过 `train` 分布，凸显测试集封存与 `--final` 盲测的必要性。
+
+---
+
+## 关键工程规范与实测坑点
+
+- **Padding 方向分离 & EOS 截除**：teacher-forcing 算 logprob 用 Right Padding，批量自回归 Rollout 用 Left Padding；逐条截取至首个合法 EOS，避免把末尾 PAD 计入 `|o_i|`。
+- **EOS / PAD 同 ID 保护**：Qwen2.5 中二者同 ID，监督 mask 严格基于 `prompt_lengths` 位置索引与 `attention_mask`，不按 `labels == pad_token_id` 屏蔽。
+- **采样与训练分布一致**：温度采样显式设 `top_k=0, top_p=1.0`，消除 HF `GenerationConfig` 默认 `top_k=50` 导致的隐性重要性采样偏差。
+- **混合精度与零假 KL 对齐**：FP32 主权重 + bf16 autocast 防止小 `lr` 下溢；在线 RL 卸载至 CPU 的 `ref_model` 保持同口径 FP32 权重并统一 `micro_batch_size=1`，避免 cuBLAS GEMM 分块差引发假 KL（首步精确 `kl=0.0, ratio=1.0`）。
+- **PPO 冷启动爆炸修复**：Qwen2.5 末层 `RMSNorm` 隐态 L2 范数高达数百，朴素线性头首步 `grad_norm=153–194` 会饿死 Actor；改为入口 FP32 L2 归一化 + 零初始化权重 + `init_bias=0.5` + Actor/Critic 独立裁剪后，首步 `value_loss` 从 `3.88 → 0.124`、`critic_grad_norm` 从 `153 → 0.056`。
+- **原子写盘 & 确定性校验**：E6 结果与注册表均采用 `tmp + fsync + os.replace` 原子写盘；重启中断重跑的 `RSFT-Matched` 与中断前 `samples.jsonl` 精确命中相同 `647/1,319` 与 `395,400` token。
+
+---
+
+## 仓库结构
+
+```text
+rl-posttraining-lab/
+├── configs/                 # 全方法训练、评测、采样池、验证器与 Forge 配置 YAML
+├── data/
+│   ├── prepare_gsm8k.py     # GSM8K train/val 固定划分与 5-gram 去重审计
+│   ├── prepare_final_tests.py # --final 封存测试集准备（GSM8K test + MATH-500）
+│   └── manifests/           # 锁定 commit 与 SHA-256 校验清单（版本化入 Git）
+├── src/
+│   ├── rewards/             # verifier.py (有理数精确验证) & math_verifier.py (math-verify 符号验证)
+│   ├── rollout/             # hf_backend.py (左填充批量生成)、pool.py (断点续采池)、checkpoints.py
+│   ├── algos/               # sft / rsft / dpo / grpo (含 Dr.GRPO, RLOO, DAPO) / ppo (ValueHead+GAE)
+│   ├── eval/                # gsm8k.py (Val 贪心)、sampling.py & pass_at_k.py、final_test.py (--final)
+│   └── monitor/             # forge.py、experiments.py、plots.py、final_plots.py、case_review.py
+├── scripts/                 # 薄封装 CLI 入口（下载、训练、评测、报表出图、Forge 同步、冒烟）
+├── tests/                   # 473 条离线 CPU 单元测试 + 5 个 --run-gpu 可选 GPU 集成测试
+└── reports/
+    ├── runs/                # 10 条冻结 Val-500 注册 YAML
+    ├── sampling_runs/       # Initial & GRPO Pass@k 采样评测注册 YAML
+    ├── final_runs/          # 20 条 E6 --final 盲测注册 YAML (gsm8k_test + math500_test)
+    └── notes/               # 阶段笔记 YAML 与核心学习/面试手册 learning_notes.md
+```
+
+*(下载的数据集、模型权重、checkpoint、日志与生成图表位于 `data/processed/`、`outputs/` 等目录，已按规则从 Git 排除。)*
+
+---
+
+## 快速开始与复现命令
+
+环境要求：Python `3.12`（`uv` 锁定 `torch==2.14.1+cu132`、`transformers>=5.20.2`、`math-verify>=0.9.0`）、单卡 16GB CUDA GPU。
+
+```bash
+# 1. 安装锁定依赖
+uv sync --dev
+
+# 2. 离线代码检查与单元测试（默认不加载 GPU 模型：473 passed, 5 skipped）
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest -q
+# 可选：显式启用真实本地 GPU 集成测试
+# uv run pytest --run-gpu tests/integration/ -v
+
+# 3. 准备初始模型与 GSM8K train/val 数据划分
+uv run python scripts/download_initial.py
+uv run python data/prepare_gsm8k.py --config configs/gsm8k.yaml
+
+# 4. 离线共享采样池与训练入口（均支持 --dry-run）
+uv run python scripts/train_sft.py  --config configs/sft_gsm8k_seed42.yaml
+uv run python scripts/build_rollout_pool.py --config configs/rollout_pool_gsm8k_seed42.yaml
+uv run python scripts/train_rsft.py --config configs/rsft_gsm8k_seed42.yaml --pool-summary <pool_summary.json>
+uv run python scripts/train_rsft.py --config configs/rsft_matched_gsm8k_seed42.yaml --pool-summary <pool_summary.json>
+uv run python scripts/train_dpo.py  --config configs/dpo_gsm8k_seed42.yaml --pool-summary <pool_summary.json>
+
+# 5. 在线 RL 训练（GRPO / Dr.GRPO / RLOO / DAPO 共用 train_grpo.py，YAML 驱动消融）
+uv run python scripts/train_grpo.py --config configs/grpo_gsm8k_seed42.yaml
+uv run python scripts/train_grpo.py --config configs/dr_grpo_gsm8k_seed42.yaml
+uv run python scripts/train_grpo.py --config configs/rloo_gsm8k_seed42.yaml
+uv run python scripts/train_grpo.py --config configs/dapo_gsm8k_seed42.yaml
+uv run python scripts/train_ppo.py  --config configs/ppo_gsm8k_seed42.yaml
+
+# 6. 验证集评测（贪心 & Pass@k）与 8 张验证集高清图
+uv run python scripts/evaluate.py --config configs/eval_gsm8k.yaml --checkpoint <ckpt_dir>
+uv run python scripts/evaluate_sampling.py --config configs/eval_gsm8k_sampling.yaml --checkpoint <ckpt_dir>
+uv run python scripts/make_report.py
+
+# 7. E6 封存最终盲测（必须显式传 --final）与 4 张终评高清图
+uv run python data/prepare_final_tests.py --final --config configs/final_tests.yaml
+uv run python scripts/evaluate_final.py --final --config configs/eval_gsm8k_final.yaml --all-registered --skip-existing
+uv run python scripts/evaluate_final.py --final --config configs/eval_math500_final.yaml --all-registered --skip-existing
+uv run python scripts/make_final_report.py          # 加 --sync-forge 可补传私有 Forge
+```
+
+*(如在非交互式后台长跑训练/评测，建议导出 `TQDM_DISABLE=1 HF_HUB_DISABLE_PROGRESS_BARS=1` 以防 PTY 断开触发 `Errno 5`；使用 Forge 跟踪前需先通过 `wandb login --host https://api.forge.coreweave.com` 或 `WANDB_API_KEY` 登录，切勿将密钥写入仓库文件。)*
+
+---
+
+## 已知局限与后续可选扩展
+
+- **单随机种子（`seed=42`）**：未量化跨种子方差；可优先为 `GRPO / PPO / DAPO / DPO` 补跑 `seed=43, 44`。
+- **单模型规模（`0.5B` 全参）**：未覆盖更大容量下的 `kl_beta=0` 缩放行为；可选扩展 `Qwen2.5-1.5B-Instruct` LoRA。
+- **批量贪心舍入差异**：E6 使用 `bs=32` / `bs=16` 左填充贪心（64 题实测相对 `bs=1` 均值无偏 `38/64 = 38/64`，单题存在 bf16 GEMM 舍入分叉）。
+- **未跑可选消融**：`DAPO + kl_beta=0.01`（检验能否在保留 `−24%` 耗时与高解锁的同时压低遗忘翻转）、仅正/仅负样本梯度消融（H6）、跨容量教师 On-Policy Distillation（OPD）。
+
+---
+
+## 文档导航
+
+- [reports/notes/learning_notes.md](reports/notes/learning_notes.md) — 核心实验学习笔记与面试手册（完整对比表、Mermaid 图、成本账本、错例分析、STAR 叙述与 34 道高频 Q&A）
+- [reports/notes/e6_final_eval.yaml](reports/notes/e6_final_eval.yaml) — E6 终评结构化阶段笔记（严格区分 `observations` 与 `hypotheses_pending_verification`）
+- [PROJECT_PLAN.md](PROJECT_PLAN.md) — 研究问题、可证伪假设 H0–H8、公式规格与路线图
+- [PROGRESS.md](PROGRESS.md) — 按日期记录的完整实验里程碑、中断成本与验收日志
+- [AGENTS.md](AGENTS.md) — 仓库规范、测试纪律与协作约定

@@ -1,6 +1,6 @@
 # 项目进度
 
-更新日期：2026-12-04（Asia/Shanghai）
+更新日期：2026-12-05（Asia/Shanghai）
 
 目标：在单张 RTX 5070 Ti 上，完成数学推理模型后训练方法比较。以《单卡数学推理后训练方法比较：项目计划书》为规划依据，最新完善版（v2，2026-11-18）见 [PROJECT_PLAN.md](PROJECT_PLAN.md)。
 
@@ -833,5 +833,10 @@ GPU 检查实际使用：
   - 已写入阶段笔记 [reports/notes/e6_final_eval.yaml](reports/notes/e6_final_eval.yaml)，同步更新 [PROJECT_PLAN.md](PROJECT_PLAN.md) 与 P0 [reports/notes/learning_notes.md](reports/notes/learning_notes.md)（含三基准总榜、Mermaid `xychart-beta`、Level/学科矩阵、五大终局发现、STAR 叙述与 OPD/偏移面试问答）。
   - 离线检查：`uv run ruff check .` 与 `uv run ruff format --check .`（88 文件）全绿，`uv run pytest -q` → **473 passed, 5 skipped**（0 GPU 模型加载）。
 - **未解决事项 / 下一步可选**：主线 E0–E6 已全部收口；后续如需扩展，可优先考虑 ① 为 `GRPO / PPO / DAPO / DPO` 补跑多 seed（`43, 44`）量化跨种子方差；② 跑 `DAPO + kl_beta=0.01` 单变量消融验证“保住高解锁、压低遗忘翻转”；③ 跨容量 `1.5B LoRA` 或独立立项对比 `7B` 教师 OPD 蒸馏。
+
+### 2026-12-05：补齐根目录门面文档 `README.md`
+
+- **完成内容**：新增 [README.md](README.md)，汇总全项目三基准成绩单（`GSM8K Val-500` + `GSM8K test 1,319` + 跨域 `MATH-500`）、Mermaid 方法演进图、5 条核心发现（事实与待验证假设分离）、底层工程规范与实测坑点、核验过的目录结构与复现 CLI 命令、已知局限及文档导航，并如实注明 AI 白盒编写 + 带读协作模式。
+- **验证结果**：核对全部脚本文件名与命令行参数、`git diff --check` 无空白错误、零密钥泄漏。
 
 **验收条件：** 全项目 E0–E6 全部 10 组 Val-500 评测与 20 条 `--final` 盲测均已落盘校验、同步私有 Forge、视觉复核 12 张高清 PNG、更新 P0 [learning_notes.md](reports/notes/learning_notes.md) / [PROJECT_PLAN.md](PROJECT_PLAN.md) / `PROGRESS.md`，并通过离线 lint/test 与 Git 推送 `origin/main`。
