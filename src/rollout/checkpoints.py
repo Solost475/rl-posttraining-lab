@@ -10,7 +10,18 @@ from eval.gsm8k import sha256_file
 from rollout import hf_backend
 
 SUPPORTED_CHECKPOINT_ALGORITHMS = frozenset(
-    {"SFT", "RSFT", "RSFT-Matched", "DPO", "RLOO", "GRPO", "Dr.GRPO", "DAPO", "PPO"}
+    {
+        "SFT",
+        "RSFT",
+        "RSFT-Matched",
+        "DPO",
+        "RLOO",
+        "GRPO",
+        "Dr.GRPO",
+        "DAPO",
+        "DAPO-KL",
+        "PPO",
+    }
 )
 
 

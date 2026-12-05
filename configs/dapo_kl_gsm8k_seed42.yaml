@@ -1,0 +1,51 @@
+# E4 DAPO-KL（单变量消融：在 E4 DAPO 基础上仅将 kl_beta 从 0.0 改为 0.01）
+# 与 E4 DAPO（nmfasw6q / pmkw1wkv）保持 100% 相同的 925 轮采样 × 4 题 × 8 条 = 3,700 道同顺序训练题、
+# 29,600 条在线生成预算、seed=42、lr=1e-6、Clip-Higher [0.8, 1.28]、token_mean、use_std_norm=true、
+# dynamic_sampling=true；唯一改动为加回温和 k3 KL 锚定（kl_beta=0.01，ref_model 卸载 CPU 且仅对凑批后的
+# 有效混合组计算 ref_logprobs），用于检验能否在保留动态采样提速与高新题解锁的同时，压低 0.5B 小模型的
+# 熵收缩（−51.9%）与“原对变错”遗忘翻转（Val 56↓ / Test 135↓ / MATH 49↓）。
+evaluation_config: eval_gsm8k.yaml
+tracking_config: forge.yaml
+stage: E4
+algorithm: DAPO-KL
+training_seed: 42
+
+prompts_per_step: 4
+group_size: 8
+rollout_steps: 925
+max_new_tokens: 512
+temperature: 1.0
+top_p: 1.0
+top_k: 0
+
+advantage_mode: group_mean
+use_std_norm: true
+length_norm: token_mean
+update_signs: both
+filter_zero_variance: true
+dynamic_sampling: true
+clip_eps: 0.2
+clip_eps_high: 0.28
+kl_beta: 0.01
+num_iterations: 2
+
+learning_rate: 0.000001
+max_sequence_length: 1024
+weight_decay: 0.01
+max_grad_norm: 1.0
+warmup_ratio: 0.05
+gradient_checkpointing: true
+optimizer_foreach: false
+ref_model_offload_to_cpu: true
+checkpoint_every_steps: 150
+upload_checkpoint_weights: false
+
+monitoring:
+  evaluate_on_start: true
+  validation_every_steps: 100
+  validation_limit: null
+  generation_every_steps: 100
+  generation_examples: 4
+  diagnostics_every_steps: 20
+  entropy_tokens_per_batch: 8
+  final_evaluation: true

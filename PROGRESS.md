@@ -28,7 +28,7 @@
 
 ## 当前任务与阶段
 
-当前任务：**全项目 E0–E6 主线圆满收官！全部 10 组严格等预算模型（Initial → SFT → RSFT → RSFT-Matched → DPO → GRPO / Dr.GRPO / RLOO / DAPO / PPO）已完成冻结 `GSM8K Val-500` 对比（8 张 PNG）与显式 `--final` 唯一解封的 E6 双盲测（`GSM8K test` 1,319 题 + 跨域 `MATH-500` 500 题，共 20 条注册记录全部同步私有 Forge + 新增 4 张 PNG，累计 12 张高清图）。**
+当前任务：**E0–E6 主线（10 组模型 × Val-500 / GSM8K test / MATH-500，12 张高清 PNG）已全部收官；当前正在后台运行可选单变量消融 **`E4 DAPO-KL`（`kl_beta=0.01`，Forge `utstcs1p`）**，严格对齐 925 轮 / 29,600 条在线生成预算，完成后自动执行冻结 `GSM8K Val-500` 评测。**
 
 | 部分 | 状态 | 验收依据或待完成事项 |
 | --- | --- | --- |
@@ -838,5 +838,19 @@ GPU 检查实际使用：
 
 - **完成内容**：新增 [README.md](README.md)，汇总全项目三基准成绩单（`GSM8K Val-500` + `GSM8K test 1,319` + 跨域 `MATH-500`）、Mermaid 方法演进图、5 条核心发现（事实与待验证假设分离）、底层工程规范与实测坑点、核验过的目录结构与复现 CLI 命令、已知局限及文档导航，并如实注明 AI 白盒编写 + 带读协作模式。
 - **验证结果**：核对全部脚本文件名与命令行参数、`git diff --check` 无空白错误、零密钥泄漏。
+
+### 2026-12-05：新增并启动 `E4 DAPO-KL`（`kl_beta=0.01`）单变量消融训练（进行中）
+
+- **目标与单变量设计**：按用户指示补跑 `DAPO + kl_beta=0.01` 消融，检验在 `0.5B` 小模型上保留 DAPO 的 `Clip-Higher [0.8, 1.28]` + `token_mean` + 等生成预算动态采样凑批（`925` 轮 × `4` 题 × `8` 条 = `29,600` 条在线生成、`seed=42`、`lr=1e-6`）并仅加回温和 k3 KL 锚定（`kl_beta: 0.0 -> 0.01`），能否在维持高新题解锁与提速的同时压低熵收缩（`−51.9%`）与“原对变错”遗忘翻转。
+- **相关文件**：
+  - 新增 [configs/dapo_kl_gsm8k_seed42.yaml](configs/dapo_kl_gsm8k_seed42.yaml)（相对 `dapo_gsm8k_seed42.yaml` 仅改 `algorithm: DAPO-KL` 与 `kl_beta: 0.01`）；
+  - 更新 [src/algos/grpo_training.py](src/algos/grpo_training.py)（注册 `DAPO-KL`，目录前缀 slug 规范化 `dapo_kl`）、[src/rollout/checkpoints.py](src/rollout/checkpoints.py)（加入 `SUPPORTED_CHECKPOINT_ALGORITHMS`）、[src/monitor/plots.py](src/monitor/plots.py)（`METHOD_ORDER` 与 `METHOD_COLORS` 注册 `DAPO-KL`）；
+  - 新增回归测试 `test_dapo_kl_single_variable_ablation_and_dynamic_ref_kl` 于 [tests/test_grpo.py](tests/test_grpo.py)（校验严格单变量差异 + 动态缓冲跳过步不触发 `ref_logprobs` + 首步 `kl_mean == 0`）。
+- **离线验证**：`ruff check .` 零告警、`ruff format --check .`（89 文件）通过、`uv run --locked --offline pytest -q` → **`474 passed, 5 skipped`**；`--dry-run` 与私有 Forge 校验通过。
+- **实时启动状态（进行中，尚未完成）**：[E4-DAPO-KL-train-gsm8k-online-s925x4x8-ts42](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/utstcs1p)（ID `utstcs1p`，本地 `outputs/dapo_kl/dapo_kl-train-l5sjpuv1`，日志 `outputs/dapo_kl/live_run.log`）：
+  - Step 0 验证：`loss=0.708779`、`entropy_sampled=0.376566`（与共同 Initial 精确一致）；
+  - Step 1（4 混合组，触发 2 个 optimizer step）：`kl_mean == approx_kl_old_new == 0.00019320748627957982`（16 位有效数字完全一致，零假 KL 漂移），`ref_logprobs=1.83s`，0 非有限事件；稳态 `5.58 GiB`、峰值 `9.78 GiB allocated / 10.54 GiB reserved`；
+  - Step 2（3 混合 + 1 全错零方差）：按预期仅缓冲跳过（`old/ref/update = 0.0s`，`3,442` 零方差 token 完整入账）。
+- **下一步与验收条件**：等待全部 925 轮训练与自动 500 题冻结 `GSM8K Val-500` 评测完成（预计合计 ~5.0–5.5 小时），核验 0 非有限事件、完整成本与配对 McNemar 统计，更新总表/图表与 P0 [learning_notes.md](reports/notes/learning_notes.md)；**最终 `--final` 盲测（`GSM8K test` + `MATH-500`）待 `Val-500` 完成后再由用户确认是否追加**。
 
 **验收条件：** 全项目 E0–E6 全部 10 组 Val-500 评测与 20 条 `--final` 盲测均已落盘校验、同步私有 Forge、视觉复核 12 张高清 PNG、更新 P0 [learning_notes.md](reports/notes/learning_notes.md) / [PROJECT_PLAN.md](PROJECT_PLAN.md) / `PROGRESS.md`，并通过离线 lint/test 与 Git 推送 `origin/main`。

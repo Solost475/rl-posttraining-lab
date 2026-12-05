@@ -541,3 +541,117 @@ def test_dapo_clip_higher_and_equal_budget_dynamic_sampling(tmp_path: Path) -> N
         PROJECT_ROOT / "data" / "initial_model.json",
     )
     assert ckpt["algorithm"] == "DAPO"
+
+
+def test_dapo_kl_single_variable_ablation_and_dynamic_ref_kl(tmp_path: Path) -> None:
+    """验证 DAPO-KL 配置相对 DAPO 仅改变 algorithm 与 kl_beta=0.01，且动态采样 + ref KL 端到端正常。"""
+    from dataclasses import asdict
+
+    from algos.sft_data import load_training_split
+    from eval.gsm8k import load_evaluation_config
+    from rewards.verifier import extract_reference_answer
+
+    base_cfg = load_grpo_config(PROJECT_ROOT / "configs" / "dapo_gsm8k_seed42.yaml")
+    kl_cfg = load_grpo_config(PROJECT_ROOT / "configs" / "dapo_kl_gsm8k_seed42.yaml")
+    base_dict = asdict(base_cfg)
+    kl_dict = asdict(kl_cfg)
+    diffs = {k for k in base_dict if base_dict[k] != kl_dict[k]}
+    assert diffs == {"path", "algorithm", "kl_beta"}
+    assert kl_cfg.algorithm == "DAPO-KL"
+    assert math.isclose(kl_cfg.kl_beta, 0.01, rel_tol=0.0, abs_tol=1e-12)
+
+    tiny_cfg = replace(
+        kl_cfg,
+        tracking_config=None,
+        prompts_per_step=2,
+        group_size=2,
+        rollout_steps=2,
+        max_new_tokens=8,
+        num_iterations=1,
+        gradient_checkpointing=False,
+        checkpoint_every_steps=0,
+        monitoring=SFTMonitoringConfig(
+            evaluate_on_start=False,
+            validation_every_steps=0,
+            generation_every_steps=0,
+            final_evaluation=False,
+        ),
+    )
+    eval_cfg = load_evaluation_config(tiny_cfg.evaluation_config)
+    _, train_rows = load_training_split(eval_cfg.data_manifest)
+    answers_by_prefix = {
+        row["question"][:40]: extract_reference_answer(row["answer"])
+        for row in train_rows[:4]
+    }
+
+    def _tiny_loader(
+        _manifest_path: Path,
+    ) -> tuple[dict[str, Any], Any, Qwen2ForCausalLM]:
+        qwen_cfg = Qwen2Config(
+            vocab_size=32,
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=1,
+            num_attention_heads=2,
+            num_key_value_heads=2,
+            bos_token_id=1,
+            eos_token_id=1,
+        )
+        return {}, _TinyTokenizer(), Qwen2ForCausalLM(qwen_cfg)
+
+    state = {"s": 0}
+
+    def _rollout(
+        _tok: Any, _model: Any, prompts: list[str], _cfg: Any, _device: torch.device
+    ) -> list[list[dict[str, Any]]]:
+        state["s"] += 1
+        groups: list[list[dict[str, Any]]] = []
+        for p_idx, prompt in enumerate(prompts):
+            ref_ans = next(
+                ans for prefix, ans in answers_by_prefix.items() if prefix in prompt
+            )
+            if p_idx == 0:
+                texts = [f"\\boxed{{{ref_ans}}}", "\\boxed{-999999}"]
+            elif state["s"] == 1:
+                texts = ["\\boxed{-999999}", "\\boxed{-999999}"]
+            else:
+                texts = [f"\\boxed{{{ref_ans}}}", f"\\boxed{{{ref_ans}}}"]
+            groups.append(
+                [
+                    {
+                        "generated_text": t,
+                        "truncated": False,
+                        "completion_token_ids": [5, 6, 7, 1],
+                    }
+                    for t in texts
+                ]
+            )
+        return groups
+
+    summary = run_grpo(
+        tiny_cfg,
+        tmp_path / "dapo_kl_out",
+        limit=4,
+        max_steps=2,
+        model_loader=_tiny_loader,
+        rollout_fn=_rollout,
+    )
+    assert summary["status"] == "completed"
+    assert summary["algorithm"] == "DAPO-KL"
+    assert summary["dynamic_update_batches"] == 1
+    assert summary["skipped_zero_variance_steps"] == 1
+    assert summary["optimizer_steps"] == 1
+    assert summary["ref_logprobs_seconds_total"] > 0.0
+    # 第 1 步仅缓冲跳过，不应产生 ref 前向；第 2 步首次更新时 policy == old == ref，KL 应精确为 0。
+    last_metrics = summary["last_completed_step_metrics"]
+    assert abs(last_metrics["train/kl_mean"]) < 1e-6
+    assert abs(last_metrics["train/ratio_mean"] - 1.0) < 1e-6
+    assert Path(summary["run_directory"]).name.startswith("dapo_kl-train-")
+
+    ckpt = read_checkpoint(
+        Path(summary["run_directory"])
+        / summary["final_checkpoint"]
+        / "checkpoint.json",
+        PROJECT_ROOT / "data" / "initial_model.json",
+    )
+    assert ckpt["algorithm"] == "DAPO-KL"
