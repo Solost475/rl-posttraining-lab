@@ -163,7 +163,7 @@ uv run python scripts/make_final_report.py          # 加 --sync-forge 可补传
 
 ## 已知局限与后续可选扩展
 
-- **单随机种子（`seed=42`）**：未量化跨种子方差；可优先为 `GRPO / PPO / DAPO / DPO` 补跑 `seed=43, 44`。
+- **单随机种子（`seed=42`）**：未量化跨种子方差；可优先为 `GRPO / PPO / DAPO / DAPO-KL / DPO` 补跑 `seed=43, 44`。
 - **单模型规模（`0.5B` 全参）**：未覆盖更大容量下的 `kl_beta=0` 缩放行为；可选扩展 `Qwen2.5-1.5B-Instruct` LoRA。
 - **批量贪心舍入差异**：E6 使用 `bs=32` / `bs=16` 左填充贪心（64 题实测相对 `bs=1` 均值无偏 `38/64 = 38/64`，单题存在 bf16 GEMM 舍入分叉）。
 - **未跑可选扩展**：多 seed（`43, 44`）方差估计、仅正/仅负样本梯度消融（H6）、跨容量教师 On-Policy Distillation（OPD）。
@@ -174,7 +174,8 @@ uv run python scripts/make_final_report.py          # 加 --sync-forge 可补传
 ## 文档导航
 
 - [reports/notes/learning_notes.md](reports/notes/learning_notes.md) — 核心实验学习笔记与面试手册（完整对比表、Mermaid 图、成本账本、错例分析、STAR 叙述与 34 道高频 Q&A）
-- [reports/notes/e6_final_eval.yaml](reports/notes/e6_final_eval.yaml) — E6 终评结构化阶段笔记（严格区分 `observations` 与 `hypotheses_pending_verification`）
+- [reports/notes/e6_final_eval.yaml](reports/notes/e6_final_eval.yaml) — E6 主线 10 组首次终评结构化阶段笔记（2026-12-04，严格区分 `observations` 与 `hypotheses_pending_verification`）
+- [reports/notes/e6_dapo_kl_final.yaml](reports/notes/e6_dapo_kl_final.yaml) — E6 `DAPO-KL` 单变量消融追加盲测阶段笔记（2026-12-05，11×2 = 22/22 齐平）
 - [PROJECT_PLAN.md](PROJECT_PLAN.md) — 研究问题、可证伪假设 H0–H8、公式规格与路线图
 - [PROGRESS.md](PROGRESS.md) — 按日期记录的完整实验里程碑、中断成本与验收日志
 - [AGENTS.md](AGENTS.md) — 仓库规范、测试纪律与协作约定

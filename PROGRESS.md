@@ -1,6 +1,6 @@
 # 项目进度
 
-更新日期：2026-12-05（Asia/Shanghai）
+更新日期：2026-12-07（Asia/Shanghai）
 
 目标：在单张 RTX 5070 Ti 上，完成数学推理模型后训练方法比较。以《单卡数学推理后训练方法比较：项目计划书》为规划依据，最新完善版（v2，2026-11-18）见 [PROJECT_PLAN.md](PROJECT_PLAN.md)。
 
@@ -874,5 +874,14 @@ GPU 检查实际使用：
   - 分层与抽检：`Level 2` **`61.1%`（55/90，较 Initial `+12.2 pp`）**、`Level 3` `44.8%`（并列 #1）、`Prealgebra 48.8% (#1)`、`Interm. Alg. 22.7% (#1)`、`Geometry 36.6%` & `Counting & Prob. 31.6%` 并列 #1；`0` 近同串误判，随机抽检 15 道胜出题 **15/15 真确匹配**（含 `math500-test-0179` 等价平面方程）。
 - **三基准一致验证“压低遗忘翻转（`↓`）”**：`DAPO (kl=0) → DAPO-KL (kl=0.01)` 相对 `Initial` 翻转：Val `80↑/56↓ → 79↑/38↓`（救回 `38/56=67.9%`）、Test `212↑/135↓ → 194↑/124↓`（救回 `80/135=59.3%`）、MATH `59↑/49↓ → 60↑/34↓`（救回 `28/49=57.1%`）。
 - **成本与产物验证**：本次追加 `623,136 tok / 928.9s (15.5 min)`；累计 22 条正式 E6 盲测 **`7,010,354 tok / 9,679.7s (2.69h)`**（含 12-04 中断 `0wnb7fcp` 总计 `7,405,754 tok / 2.78h`）。优化 [src/monitor/final_plots.py](src/monitor/final_plots.py) 中 `DAPO-KL` 散点标签偏移并重绘 4 张 11 模型高清 PNG（视觉复核零重叠）；`ruff check` / `ruff format --check`（89 文件）全绿，`pytest -q` → **474 passed, 5 skipped**；新增阶段笔记 [e6_dapo_kl_final.yaml](reports/notes/e6_dapo_kl_final.yaml)，同步更新 `README.md`、`PROJECT_PLAN.md`、`learning_notes.md` 与本文件。
+
+### 2026-12-07：校准学习笔记与计划书中的 E6 11×3 残留旧口径
+
+- **完成内容**：纯文档一致性修订（零代码与实验改动），清理 `DAPO-KL` 追加 `--final` 盲测（`1aec660`）后残留的 10 组 / 20 次旧口径：
+  - [reports/notes/learning_notes.md](reports/notes/learning_notes.md)：同步 L10 统一协议、L37 总览导语（`5/6` 在线 RL 显著胜 DPO、域内四强统计打平、`DAPO-KL` `MATH-500 36.20% #1*` 与三基准 `↓` 遗忘下降）、L50 Mermaid `Dr.GRPO` 节点（`#1 → #2`、L5 最高）、表 B（L588）与 `DAPO-KL` 补跑段（L611）中已完成的 `--final` 状态、DAPO STAR（L640）、E6 标题/协议表/Forge 同步计数（L644–661，`11` 条共享指纹、`5,500` 条 `MATH-500` 预测、`22` 条 E6 记录）、发现 1–2（L738–742，全 `11` 组 / `6` 种在线 RL / `5/6` 胜 DPO）以及面试 Q31–Q34（L834–841）。
+  - [PROJECT_PLAN.md](PROJECT_PLAN.md)：更新 `H5`（`Dr.GRPO` 居 `MATH-500` 第 2 且稳守 L5 `14.9%` 第 1）与 `H8`（`PPO` 居 `MATH-500` 第 3、L3 与 `Counting & Probability` 均与 `DAPO-KL` 并列）。
+  - [README.md](README.md)：多 seed 扩展列表补入 `DAPO-KL`，文档导航补挂 [e6_dapo_kl_final.yaml](reports/notes/e6_dapo_kl_final.yaml)。
+  - 保留 2026-12-04 历史首评阶段笔记 [e6_final_eval.yaml](reports/notes/e6_final_eval.yaml) 原貌不改。
+- **验证结果**：`grep` 复扫 0 处残留旧口径、`git diff --check` 无空白错误、零密钥泄漏；离线测试沿用最近全绿记录（`474 passed, 5 skipped`，本次未改 Python 代码）。
 
 **验收条件：** 全项目 E0–E6 **11×3 全矩阵（11 组 `Val-500` + 2 组 `Pass@k` + 22 条 `--final` 盲测）** 100% 落盘校验、同步私有 Forge、视觉复核 12 张高清 PNG、全套文档一致更新、离线测试 **`474 passed, 5 skipped`** 并推送至 `origin/main`。
