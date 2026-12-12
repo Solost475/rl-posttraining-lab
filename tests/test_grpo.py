@@ -13,6 +13,7 @@ import torch
 import torch.nn.functional as F
 from transformers import Qwen2Config, Qwen2ForCausalLM
 
+from algos import grpo_training
 from algos.grpo import (
     compute_group_advantages,
     compute_grpo_loss,
@@ -22,6 +23,7 @@ from algos.grpo import (
 )
 from algos.grpo_training import load_grpo_config, run_grpo
 from algos.sft import build_response_labels
+from eval.gsm8k import load_evaluation_config
 from monitor.sft_monitor import SFTMonitoringConfig
 from rollout.checkpoints import read_checkpoint
 
@@ -286,13 +288,32 @@ class _TinyTokenizer:
         (directory / "tokenizer_config.json").write_text("{}", encoding="utf-8")
 
 
+def _tiny_loader(
+    _manifest_path: Path,
+) -> tuple[dict[str, Any], Any, Qwen2ForCausalLM]:
+    tiny_cfg = Qwen2Config(
+        vocab_size=32,
+        hidden_size=16,
+        intermediate_size=32,
+        num_hidden_layers=1,
+        num_attention_heads=2,
+        num_key_value_heads=2,
+        bos_token_id=1,
+        eos_token_id=1,
+    )
+    model = Qwen2ForCausalLM(tiny_cfg)
+    return {}, _TinyTokenizer(), model
+
+
 def test_run_grpo_cpu_end_to_end_with_monitoring_and_checkpoints(
     tmp_path: Path,
+    sft_bundle: dict[str, Path],
 ) -> None:
     config = load_grpo_config(PROJECT_ROOT / "configs" / "grpo_gsm8k_seed42.yaml")
     config = replace(
         config,
         tracking_config=None,
+        evaluation_config=sft_bundle["evaluation"],
         prompts_per_step=2,
         group_size=2,
         rollout_steps=2,
@@ -312,51 +333,21 @@ def test_run_grpo_cpu_end_to_end_with_monitoring_and_checkpoints(
         ),
     )
 
-    def _tiny_loader(
-        _manifest_path: Path,
-    ) -> tuple[dict[str, Any], Any, Qwen2ForCausalLM]:
-        tiny_cfg = Qwen2Config(
-            vocab_size=32,
-            hidden_size=16,
-            intermediate_size=32,
-            num_hidden_layers=1,
-            num_attention_heads=2,
-            num_key_value_heads=2,
-            bos_token_id=1,
-            eos_token_id=1,
-        )
-        model = Qwen2ForCausalLM(tiny_cfg)
-        return {}, _TinyTokenizer(), model
-
     # 第 1 步全错（零方差，应跳过更新但完整记账 rollout 成本）；第 2 步混合组（执行 2 次迭代更新）。
     call_counter = {"n": 0}
 
-    # 读取前 4 道真实训练题的参考答案，确保第 2 步混合组 100% 产生 1 对 1 错。
-    from algos.sft_data import load_training_split
-    from eval.gsm8k import load_evaluation_config
-    from rewards.verifier import extract_reference_answer
-
-    eval_cfg = load_evaluation_config(config.evaluation_config)
-    _, train_rows = load_training_split(eval_cfg.data_manifest)
-    answers_by_prefix = {
-        row["question"][:40]: extract_reference_answer(row["answer"])
-        for row in train_rows[:4]
-    }
-
+    # 合成题的参考答案均为 5。
     def _smart_rollout(
         _tok: Any, _model: Any, prompts: list[str], cfg: Any, _device: torch.device
     ) -> list[list[dict[str, Any]]]:
         call_counter["n"] += 1
         step_id = call_counter["n"]
         groups: list[list[dict[str, Any]]] = []
-        for prompt in prompts:
-            ref_ans = next(
-                ans for prefix, ans in answers_by_prefix.items() if prefix in prompt
-            )
+        for _ in prompts:
             if step_id == 1:
                 texts = ["\\boxed{-999999}"] * cfg.group_size
             else:
-                texts = [f"\\boxed{{{ref_ans}}}", "\\boxed{-999999}"]
+                texts = [r"\boxed{5}", "\\boxed{-999999}"]
             groups.append(
                 [
                     {
@@ -403,15 +394,18 @@ def test_run_grpo_cpu_end_to_end_with_monitoring_and_checkpoints(
     ckpt_manifest = (
         Path(summary["run_directory"]) / summary["final_checkpoint"] / "checkpoint.json"
     )
-    verified = read_checkpoint(
-        ckpt_manifest, PROJECT_ROOT / "data" / "initial_model.json"
-    )
+    verified = read_checkpoint(ckpt_manifest, sft_bundle["initial"])
     assert verified["algorithm"] == "GRPO"
     assert verified["optimizer_step"] == 2
-    assert verified["provenance"]["prompt_template"] == eval_cfg.prompt_template
+    assert (
+        verified["provenance"]["prompt_template"]
+        == load_evaluation_config(config.evaluation_config).prompt_template
+    )
 
 
-def test_dapo_clip_higher_and_equal_budget_dynamic_sampling(tmp_path: Path) -> None:
+def test_dapo_clip_higher_and_equal_budget_dynamic_sampling(
+    tmp_path: Path, sft_bundle: dict[str, Path]
+) -> None:
     """验证 DAPO 两大新增机制：① Clip-Higher 非对称裁剪 [0.8, 1.28]；② 等生成预算动态采样凑批。"""
     mask = torch.tensor([[True, True], [True, True]])
     old_lp = torch.zeros((2, 2))
@@ -447,6 +441,7 @@ def test_dapo_clip_higher_and_equal_budget_dynamic_sampling(tmp_path: Path) -> N
     dapo_cfg = replace(
         dapo_cfg,
         tracking_config=None,
+        evaluation_config=sft_bundle["evaluation"],
         prompts_per_step=2,
         group_size=2,
         rollout_steps=2,
@@ -462,32 +457,6 @@ def test_dapo_clip_higher_and_equal_budget_dynamic_sampling(tmp_path: Path) -> N
         ),
     )
 
-    from algos.sft_data import load_training_split
-    from eval.gsm8k import load_evaluation_config
-    from rewards.verifier import extract_reference_answer
-
-    eval_cfg = load_evaluation_config(dapo_cfg.evaluation_config)
-    _, train_rows = load_training_split(eval_cfg.data_manifest)
-    answers_by_prefix = {
-        row["question"][:40]: extract_reference_answer(row["answer"])
-        for row in train_rows[:4]
-    }
-
-    def _tiny_loader(
-        _manifest_path: Path,
-    ) -> tuple[dict[str, Any], Any, Qwen2ForCausalLM]:
-        tiny_cfg = Qwen2Config(
-            vocab_size=32,
-            hidden_size=16,
-            intermediate_size=32,
-            num_hidden_layers=1,
-            num_attention_heads=2,
-            num_key_value_heads=2,
-            bos_token_id=1,
-            eos_token_id=1,
-        )
-        return {}, _TinyTokenizer(), Qwen2ForCausalLM(tiny_cfg)
-
     step_Box = {"s": 0}
 
     def _dapo_rollout(
@@ -495,16 +464,13 @@ def test_dapo_clip_higher_and_equal_budget_dynamic_sampling(tmp_path: Path) -> N
     ) -> list[list[dict[str, Any]]]:
         step_Box["s"] += 1
         groups: list[list[dict[str, Any]]] = []
-        for p_idx, prompt in enumerate(prompts):
-            ref_ans = next(
-                ans for prefix, ans in answers_by_prefix.items() if prefix in prompt
-            )
+        for p_idx in range(len(prompts)):
             if p_idx == 0:
-                texts = [f"\\boxed{{{ref_ans}}}", "\\boxed{-999999}"]  # mixed
+                texts = [r"\boxed{5}", "\\boxed{-999999}"]  # mixed
             elif step_Box["s"] == 1:
                 texts = ["\\boxed{-999999}", "\\boxed{-999999}"]  # all wrong
             else:
-                texts = [f"\\boxed{{{ref_ans}}}", f"\\boxed{{{ref_ans}}}"]  # all right
+                texts = [r"\boxed{5}", r"\boxed{5}"]  # all right
             groups.append(
                 [
                     {
@@ -538,18 +504,16 @@ def test_dapo_clip_higher_and_equal_budget_dynamic_sampling(tmp_path: Path) -> N
         Path(summary["run_directory"])
         / summary["final_checkpoint"]
         / "checkpoint.json",
-        PROJECT_ROOT / "data" / "initial_model.json",
+        sft_bundle["initial"],
     )
     assert ckpt["algorithm"] == "DAPO"
 
 
-def test_dapo_kl_single_variable_ablation_and_dynamic_ref_kl(tmp_path: Path) -> None:
+def test_dapo_kl_single_variable_ablation_and_dynamic_ref_kl(
+    tmp_path: Path, sft_bundle: dict[str, Path]
+) -> None:
     """验证 DAPO-KL 配置相对 DAPO 仅改变 algorithm 与 kl_beta=0.01，且动态采样 + ref KL 端到端正常。"""
     from dataclasses import asdict
-
-    from algos.sft_data import load_training_split
-    from eval.gsm8k import load_evaluation_config
-    from rewards.verifier import extract_reference_answer
 
     base_cfg = load_grpo_config(PROJECT_ROOT / "configs" / "dapo_gsm8k_seed42.yaml")
     kl_cfg = load_grpo_config(PROJECT_ROOT / "configs" / "dapo_kl_gsm8k_seed42.yaml")
@@ -563,6 +527,7 @@ def test_dapo_kl_single_variable_ablation_and_dynamic_ref_kl(tmp_path: Path) -> 
     tiny_cfg = replace(
         kl_cfg,
         tracking_config=None,
+        evaluation_config=sft_bundle["evaluation"],
         prompts_per_step=2,
         group_size=2,
         rollout_steps=2,
@@ -577,28 +542,6 @@ def test_dapo_kl_single_variable_ablation_and_dynamic_ref_kl(tmp_path: Path) -> 
             final_evaluation=False,
         ),
     )
-    eval_cfg = load_evaluation_config(tiny_cfg.evaluation_config)
-    _, train_rows = load_training_split(eval_cfg.data_manifest)
-    answers_by_prefix = {
-        row["question"][:40]: extract_reference_answer(row["answer"])
-        for row in train_rows[:4]
-    }
-
-    def _tiny_loader(
-        _manifest_path: Path,
-    ) -> tuple[dict[str, Any], Any, Qwen2ForCausalLM]:
-        qwen_cfg = Qwen2Config(
-            vocab_size=32,
-            hidden_size=16,
-            intermediate_size=32,
-            num_hidden_layers=1,
-            num_attention_heads=2,
-            num_key_value_heads=2,
-            bos_token_id=1,
-            eos_token_id=1,
-        )
-        return {}, _TinyTokenizer(), Qwen2ForCausalLM(qwen_cfg)
-
     state = {"s": 0}
 
     def _rollout(
@@ -606,16 +549,13 @@ def test_dapo_kl_single_variable_ablation_and_dynamic_ref_kl(tmp_path: Path) -> 
     ) -> list[list[dict[str, Any]]]:
         state["s"] += 1
         groups: list[list[dict[str, Any]]] = []
-        for p_idx, prompt in enumerate(prompts):
-            ref_ans = next(
-                ans for prefix, ans in answers_by_prefix.items() if prefix in prompt
-            )
+        for p_idx in range(len(prompts)):
             if p_idx == 0:
-                texts = [f"\\boxed{{{ref_ans}}}", "\\boxed{-999999}"]
+                texts = [r"\boxed{5}", "\\boxed{-999999}"]
             elif state["s"] == 1:
                 texts = ["\\boxed{-999999}", "\\boxed{-999999}"]
             else:
-                texts = [f"\\boxed{{{ref_ans}}}", f"\\boxed{{{ref_ans}}}"]
+                texts = [r"\boxed{5}", r"\boxed{5}"]
             groups.append(
                 [
                     {
@@ -652,6 +592,95 @@ def test_dapo_kl_single_variable_ablation_and_dynamic_ref_kl(tmp_path: Path) -> 
         Path(summary["run_directory"])
         / summary["final_checkpoint"]
         / "checkpoint.json",
-        PROJECT_ROOT / "data" / "initial_model.json",
+        sft_bundle["initial"],
     )
     assert ckpt["algorithm"] == "DAPO-KL"
+
+
+@pytest.mark.parametrize(("method", "last_mixed"), [("dapo", 1), ("dapo_kl", 2)])
+def test_dapo_keeps_generation_logprobs_across_optimizer_steps(
+    sft_bundle: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    last_mixed: int,
+) -> None:
+    # 每批 2 组，前两轮收集 1+2 组。第 3 组必须带着更新前的概率进入下一批。
+    config = replace(
+        load_grpo_config(PROJECT_ROOT / "configs" / f"{method}_gsm8k_seed42.yaml"),
+        evaluation_config=sft_bundle["evaluation"],
+        tracking_config=None,
+        prompts_per_step=2,
+        group_size=2,
+        rollout_steps=3,
+        learning_rate=0.001,
+        max_new_tokens=8,
+        gradient_checkpointing=False,
+        checkpoint_every_steps=0,
+        monitoring=SFTMonitoringConfig(
+            evaluate_on_start=False,
+            validation_every_steps=0,
+            generation_every_steps=0,
+            final_evaluation=False,
+        ),
+    )
+    mixed_counts = iter([1, 2, last_mixed])
+    expected: list[torch.Tensor] = []
+    observed: list[torch.Tensor] = []
+
+    @torch.no_grad()
+    def rollout(
+        tokenizer: Any, model: Any, prompts: list[str], cfg: Any, device: torch.device
+    ) -> list[list[dict[str, Any]]]:
+        mixed = next(mixed_counts)
+        groups = []
+        for i, prompt in enumerate(prompts):
+            prefix = grpo_training._encode_prompt_ids(tokenizer, prompt)
+            group = []
+            for j in range(cfg.group_size):
+                completion = [4 + len(expected), 6 + j, 1]
+                if i < mixed:
+                    # 独立从生成时权重取出回答区每个 token 的概率，包含 EOS。
+                    tokens = torch.tensor([prefix + completion], device=device)
+                    logits = model(input_ids=tokens).logits[0, len(prefix) - 1 : -1]
+                    logp = F.log_softmax(logits.float() / cfg.temperature, dim=-1)
+                    expected.append(logp[torch.arange(len(completion)), completion])
+                group.append(
+                    {
+                        "completion_token_ids": completion,
+                        "generated_text": r"\boxed{5}"
+                        if i < mixed and j == 0
+                        else r"\boxed{0}",
+                        "truncated": False,
+                    }
+                )
+            groups.append(group)
+        return groups
+
+    def capture(
+        policy: torch.Tensor,
+        old: torch.Tensor,
+        mask: torch.Tensor,
+        *args: Any,
+        **kwargs: Any,
+    ) -> tuple[torch.Tensor, dict[str, float]]:
+        if expected:  # 跳过训练入口的独立公式自检。
+            observed.append(old[mask].clone())
+        return compute_grpo_loss(policy, old, mask, *args, **kwargs)
+
+    monkeypatch.setattr(grpo_training.grpo, "compute_grpo_loss", capture)
+    summary = run_grpo(
+        config, sft_bundle["output"], model_loader=_tiny_loader, rollout_fn=rollout
+    )
+    # 最后一轮可能同时产出完整批和尾批，两批都要用本轮更新前的快照。
+    expected_order = []
+    for start in range(0, len(expected), 4):
+        expected_order.extend(expected[start : start + 4] * config.num_iterations)
+    torch.testing.assert_close(
+        torch.stack(observed), torch.stack(expected_order), atol=1e-6, rtol=0
+    )
+    assert summary["optimizer_steps"] == (1 + last_mixed) * config.num_iterations
+    assert summary["rollout_generations_total"] == 12
+    assert summary["rollout_tokens_total"] == 36
+    assert summary["zero_variance_rollout_tokens_total"] == (3 - last_mixed) * 6
+    forwards = 1 + int(config.kl_beta > 0) + config.num_iterations
+    assert summary["input_tokens_forward"] == len(expected) * 9 * forwards

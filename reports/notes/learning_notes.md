@@ -12,6 +12,8 @@
 > - 验证集 8 张（`scripts/make_report.py`）：`overall_accuracy_vs_passk.png`、`difficulty_stratified_accuracy.png`、`outcomes_and_length.png`、`initial_pass_at_k.png`、`dpo_training_dynamics.png`、`grpo_training_dynamics.png`、`ppo_training_dynamics.png`、`dapo_training_dynamics.png`；
 > - E6 终评 4 张（`scripts/make_final_report.py`）：`final_gsm8k_val_vs_test.png`、`final_math500_accuracy.png`、`final_math500_by_level.png`、`final_generalization_scatter.png`。
 
+> **2026-12-12 实现版本**　下列总榜、难度分层、训练动态与显存账本中的 DAPO、DAPO-KL 均来自旧版动态缓冲区。修复版只完成 CPU 数值回归，三基准成绩、正式训练成本及 GPU 峰值均待测。
+
 ### 表 0a：全主线 10 组方法 + `DAPO-KL` 单变量消融三基准总榜（GSM8K Val-500 + 封存 Test-1,319 + 跨域 MATH-500）
 
 | 基准 / 指标 | Initial | 官方 SFT | RSFT | RSFT-Matched | DPO | **GRPO** | **Dr.GRPO** | **RLOO** | **DAPO** (`kl=0`) | **DAPO-KL** (`kl=0.01`) | **PPO** | 潜能参考 (`Pass@8`) |
@@ -49,8 +51,8 @@ flowchart LR
     GRPO["E1 GRPO (925 轮等预算)\nVal 69.4% | Test 55.0% (#1) | MATH 33.4%\nHard 45.7% 全榜第 1, Pass@8 88.2%"]
     DrGRPO["E3 Dr.GRPO (925 轮消融)\nVal 67.0% | Test 53.0% | MATH 34.8% (#2)\n低 KL 0.023, MATH L5 14.9% 最高"]
     RLOO["E3 RLOO (925 轮消融)\nVal 66.6% | Test 52.2% | MATH 31.6%\n留一法无偏基线，拆解 1/σ 效应"]
-    DAPO["E4 DAPO (等 29,600 生成, kl=0)\nVal 66.6% | Test 54.4% | MATH 33.0%\n省时 24% (4.41h), Test 截断最低 27 题"]
-    DAPOKL["E4 DAPO-KL (单变量 kl=0.01)\nVal 70.0% | Test 53.9% | MATH 36.2% (#1*)\n4.68h (-19%), 三基准一致压低遗忘↓"]
+    DAPO["E4 DAPO 旧版 (等 29,600 生成, kl=0)\nVal 66.6% | Test 54.4% | MATH 33.0%\n省时 24% (4.41h), Test 截断最低 27 题"]
+    DAPOKL["E4 DAPO-KL 旧版 (单变量 kl=0.01)\nVal 70.0% | Test 53.9% | MATH 36.2% (#1*)\n4.68h (-19%), 三基准一致压低遗忘↓"]
     PPO["E4 PPO (925 轮 ValueHead+GAE)\nVal 70.4% (#1) | Test 54.6% (#2) | MATH 33.6% (#3)\nMed 89.8% 最优, EV→0.233"]
     E6["E6 封存终评 (--final, 22/22 齐平)\nGSM8K test 1,319 题 (ρ=0.897)\nMATH-500 跨域 500 题 (ρ=0.818)"]
 
@@ -112,6 +114,8 @@ flowchart LR
 | **E4 PPO（925 轮等预算）** | **3,700 题**×8=29,600 生成 / 1,850 步 | 在线 rollout **10,810.5s** + old/val/ref **2,028.0s** | 更新 7,582.2s / **总计 20,841.5s (5.79h)** | 生成 **8.68M** / 监督 17.37M | 零方差组 **3.31M tok (38.1%，Critic 仍有效利用！)** | **9.96 / 10.71 GiB**（稳态 5.58） |
 | **E6 终评：GSM8K test**（11 模型 × 1,319） | 14,509 条正式生成（+1,319 重跑） | **3,752.4s (1.04h)**（+中断 340.6s） | — | 生成 **4.05M tok**（+中断 0.40M） | 含 `DAPO-KL` 370.7k / 369.7s | ~2.0 GiB (Alloc) |
 | **E6 终评：MATH-500**（11 模型 × 500） | 5,500 条正式生成 | **5,927.2s (1.65h)** | — | 生成 **2.96M tok** | 含 `DAPO-KL` 252.5k / 559.3s | ~2.2 GiB (Alloc) |
+
+> 修复版在采样后立即计算所保留轨迹的旧策略概率。仅缓冲的轮次也会产生 old 前向耗时，每条轨迹只记一次。零方差组仍计入生成预算。
 
 > **成本口径提醒**：离线采样池生成了 **`8.52M` token（27,892 条）**，正式在线 `GRPO / Dr.GRPO / RLOO / PPO` 均生成了 **`8.68M–8.86M` token（29,600 条，`5.79–5.91h`）**，等预算动态采样 `DAPO`（`8.43M / 4.41h`）与 `DAPO-KL`（`8.62M / 4.68h`）同样锁死 `29,600` 条生成上限（零方差组 `33%–40%` 完整入账；注：PPO 前序因服务端重启 PTY 挂起在第 300 轮中断的 `h89ssmfp` 另耗 `2.90M` token / `1.91h` 亦原样保留于本地未隐瞒）——全线实现了**严格 1:1 等生成 token 预算与等训练题量（3,700 vs DPO 3,697 题）**的正面硬刚！同时也要如实看到：在线 RL 每轮只能小批（32 条）同步生成且穿插 `old/ref` 前向与 2 轮反传，因此端到端墙钟时间（`4.41–5.91h`）仍高于离线“一次性大批量采样 + DPO 训练”（`1.62h`）——这正是工程界用 vLLM 异步推理加速在线 RL Rollout 的直接动因。
 
@@ -546,6 +550,24 @@ flowchart LR
 ---
 
 ## E4 进阶：DAPO（等预算动态采样大省 24% 时间、`T=1.0` 冲顶 63.8%，定量抓出 0.5B 小模型 `kl_beta=0` 的遗忘边界！）
+
+### 动态采样的旧策略快照（2026-12-12 修复）
+
+**代码带读**　[训练入口](../../src/algos/grpo_training.py) 在筛选混合组后立即用当轮权重计算逐 token 的 `old_logprobs`，将 CPU FP32 快照、序列和优势一起入队。冻结的 `ref` 仍可延迟到出队时计算。对跨更新的样本，首轮 ratio 可偏离 1。
+
+```mermaid
+flowchart LR
+    A["第 1 轮 1 组，策略 θ0"] --> B["第 2 轮再加 2 组，策略 θ0"]
+    B --> C["取前 2 组，更新为 θ1"]
+    B --> D["余下 1 组保留 θ0 的概率"]
+    C --> E["第 3 轮新增 1 组，策略 θ1"]
+    D --> F["按每条轨迹的生成策略计算 ratio"]
+    E --> F
+```
+
+**STAR 复盘**　历史训练日志中 DAPO 有 506/2,211 个混合组、DAPO-KL 有 537/2,261 个混合组跨过两次优化器更新。为核对重要性采样分母，用合成题构造跨批和末轮尾批，在生成时独立取概率，与损失收到的值逐 token 对照。旧版两个用例均失败，入队时保存快照后两例均通过，绝对容差为 `1e-6`。[回归测试](../../tests/test_grpo.py)
+
+**面试追问：为什么只查首轮 ratio 是否为 1 会漏掉这个问题？** 出队时若用当前模型同时计算分子和分母，二者会相等，即使真正生成回答的策略早已改变。回归需要对照生成时权重，并核验多次迭代复用同一分母。
 
 **为什么要加跑 DAPO？怎样设计才算“严格公平对比”？**
 工业界（ByteDance Seed 2025）在 GRPO 基础上提出了 **DAPO** 四件套：① **Clip-Higher**（非对称裁剪 `[0.8, 1.28]`）；② **Token-Level Loss**（`length_norm="token_mean"`，同时保留 `1/σ`）；③ **去掉 KL 惩罚**（`kl_beta = 0.0`）；④ **Dynamic Sampling**（过滤全对/全错零方差组，凑够一整批有效混合题再做梯度更新，恰好正面验证计划书的**假设 H7**）。

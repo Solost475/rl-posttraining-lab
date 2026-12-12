@@ -6,9 +6,9 @@
    生成结束后立即恢复 ``use_cache=False`` 与 gradient checkpointing 进入训练。
 2. 逐序列 ``micro_batch_size = 1`` 计算 ``old_logprobs``、``ref_logprobs`` 与策略反传：
    既彻底避免大词表 ``[B, T, 151936]`` 显存峰值，又消除不同 padding 长度带来的 bf16 GEMM 舍入差，
-   保证每批 rollout 的第 1 次更新严格满足 ``ratio == 1.0``、``approx_kl == 0.0``。
+   动态采样在入队前保存行为策略概率，跨更新出队时允许首轮 ratio 偏离 1。
 3. 参考模型显存卸载（``ref_model_offload_to_cpu = True``）：
-   当 ``kl_beta > 0`` 时，冻结的 bf16 参考模型平时驻留 CPU 内存（仅约 1 GB），
+   当 ``kl_beta > 0`` 时，冻结的 FP32 参考模型平时驻留 CPU 内存（约 2 GB），
    仅在每步计算 ``ref_logprobs`` 时短暂搬上 GPU 并在反传前移回 CPU，避免单卡 OOM；
    当 ``kl_beta == 0`` 时根本不加载参考模型。
 4. 完整成本口径：全对/全错零方差组的生成 token 与耗时全部计入 ``cost/rollout_tokens``
@@ -56,6 +56,13 @@ from rollout import hf_backend
 from rollout.hf_backend import generate_grouped, load_initial, read_initial_manifest
 
 VALID_RL_ALGORITHMS = frozenset({"GRPO", "Dr.GRPO", "RLOO", "DAPO", "DAPO-KL"})
+
+
+@dataclass(frozen=True)
+class _RolloutSample:
+    sequence: tuple[list[int], list[int]]
+    advantage: float
+    old_logprobs: torch.Tensor
 
 
 @dataclass(frozen=True)
@@ -630,9 +637,8 @@ def run_grpo(
             last_metrics: dict[str, Any] = {}
             summary["dynamic_update_batches"] = 0
             summary["discarded_zero_variance_groups"] = 0
-            buffered_groups: list[
-                tuple[list[tuple[list[int], list[int]]], list[float]]
-            ] = []
+            pending: list[_RolloutSample] = []
+            batch_size = config.prompts_per_step * config.group_size
 
             for rollout_step in range(1, planned_rollout_steps + 1):
                 step_started = perf_counter()
@@ -682,6 +688,10 @@ def run_grpo(
                         strict=True,
                     )
                 ):
+                    if len(group_items) != config.group_size:
+                        raise ValueError(
+                            "Rollout group size differs from configured group_size"
+                        )
                     group_rewards: list[float] = []
                     group_tokens = 0
                     for item in group_items:
@@ -744,63 +754,52 @@ def run_grpo(
                     rollout_log_file.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 rollout_log_file.flush()
 
-                # 按需过滤零方差组（E4 消融）或执行等生成预算 DAPO 动态采样缓冲凑批。
+                # 3) 只对本轮保留的轨迹做一次 old 前向，在任何优化器更新前缓存到 CPU。
+                # 即使本轮只入队或末轮拆成两批，也必须使用各自生成时的策略作分母。
                 is_final = rollout_step == planned_rollout_steps
-                flat_advantages = advantages_2d.reshape(-1)
-                update_batches: list[
-                    tuple[list[tuple[list[int], list[int]]], list[float]]
-                ] = []
-
-                if config.dynamic_sampling:
+                filter_groups = config.dynamic_sampling or config.filter_zero_variance
+                if filter_groups:
                     summary["discarded_zero_variance_groups"] += int(
                         zero_var_mask.sum().item()
                     )
-                    for g_idx, is_zv in enumerate(zero_var_mask.tolist()):
-                        if not is_zv:
-                            g_seqs = [
-                                sequences[i]
-                                for i, grp in enumerate(seq_group_indices)
-                                if grp == g_idx
-                            ]
-                            g_advs = [
-                                float(flat_advantages[i].item())
-                                for i, grp in enumerate(seq_group_indices)
-                                if grp == g_idx
-                            ]
-                            buffered_groups.append((g_seqs, g_advs))
-                    while len(buffered_groups) >= config.prompts_per_step or (
-                        is_final and len(buffered_groups) > 0
-                    ):
-                        chunk = buffered_groups[: config.prompts_per_step]
-                        del buffered_groups[: config.prompts_per_step]
-                        b_seqs = [seq for g_s, _ in chunk for seq in g_s]
-                        b_advs = [adv for _, g_a in chunk for adv in g_a]
-                        update_batches.append((b_seqs, b_advs))
-                else:
-                    if config.filter_zero_variance:
-                        summary["discarded_zero_variance_groups"] += int(
-                            zero_var_mask.sum().item()
-                        )
-                        active_indices = [
-                            idx
-                            for idx, g_idx in enumerate(seq_group_indices)
-                            if not bool(zero_var_mask[g_idx].item())
-                        ]
-                    else:
-                        active_indices = list(range(len(sequences)))
-                    if active_indices:
-                        update_batches.append(
-                            (
-                                [sequences[i] for i in active_indices],
-                                [
-                                    float(flat_advantages[i].item())
-                                    for i in active_indices
-                                ],
-                            )
-                        )
-
-                skipped_step = len(update_batches) == 0
+                zero_variance = zero_var_mask.tolist()
+                kept = [
+                    idx
+                    for idx, group in enumerate(seq_group_indices)
+                    if not filter_groups or not zero_variance[group]
+                ]
                 old_seconds = 0.0
+                if kept:
+                    kept_sequences = [sequences[idx] for idx in kept]
+                    _synchronize(device)
+                    old_t0 = perf_counter()
+                    old_logps, old_in_toks = _compute_batch_logprobs_no_grad(
+                        model,
+                        kept_sequences,
+                        max_sequence_length=config.max_sequence_length,
+                        temperature=config.temperature,
+                        device=device,
+                    )
+                    _synchronize(device)
+                    old_seconds = perf_counter() - old_t0
+                    summary["old_logprobs_seconds_total"] += old_seconds
+                    summary["input_tokens_forward"] += old_in_toks
+                    flat_advantages = advantages_2d.reshape(-1).tolist()
+                    pending.extend(
+                        _RolloutSample(sequences[idx], flat_advantages[idx], logps)
+                        for idx, logps in zip(kept, old_logps, strict=True)
+                    )
+
+                # 整组入队、整组出队。普通训练每轮清空，动态采样在末轮用完尾批。
+                update_batches: list[list[_RolloutSample]] = []
+                if len(pending) >= batch_size:
+                    update_batches.append(pending[:batch_size])
+                    del pending[:batch_size]
+                if pending and (is_final or not config.dynamic_sampling):
+                    update_batches.append(pending)
+                    pending = []
+
+                skipped_step = not update_batches
                 ref_seconds = 0.0
                 update_seconds = 0.0
                 iter_losses: list[float] = []
@@ -818,24 +817,9 @@ def run_grpo(
                 if skipped_step:
                     summary["skipped_zero_variance_steps"] += 1
                 else:
-                    for active_sequences, active_advantages in update_batches:
+                    for batch in update_batches:
                         summary["dynamic_update_batches"] += 1
-
-                        # 3) 计算采样快照 old_logprobs（micro_batch_size=1 对齐训练精度）
-                        _synchronize(device)
-                        old_t0 = perf_counter()
-                        old_logps_list, old_in_toks = _compute_batch_logprobs_no_grad(
-                            model,
-                            active_sequences,
-                            max_sequence_length=config.max_sequence_length,
-                            temperature=config.temperature,
-                            device=device,
-                        )
-                        _synchronize(device)
-                        batch_old_sec = perf_counter() - old_t0
-                        old_seconds += batch_old_sec
-                        summary["old_logprobs_seconds_total"] += batch_old_sec
-                        summary["input_tokens_forward"] += old_in_toks
+                        active_sequences = [sample.sequence for sample in batch]
 
                         # 4) 可选计算冻结参考模型 ref_logprobs（支持 CPU 卸载省显存）
                         ref_logps_list: list[torch.Tensor] | None = None
@@ -930,14 +914,16 @@ def run_grpo(
                                 seq_toks = int(valid_mask.sum().item())
                                 summary["supervised_tokens_forward"] += seq_toks
 
-                                old_lp = old_logps_list[seq_idx].unsqueeze(0).to(device)
+                                old_lp = (
+                                    batch[seq_idx].old_logprobs.unsqueeze(0).to(device)
+                                )
                                 ref_lp = (
                                     ref_logps_list[seq_idx].unsqueeze(0).to(device)
                                     if ref_logps_list is not None
                                     else None
                                 )
                                 adv_t = torch.tensor(
-                                    [active_advantages[seq_idx]],
+                                    [batch[seq_idx].advantage],
                                     dtype=torch.float32,
                                     device=device,
                                 )
