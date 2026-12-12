@@ -557,6 +557,8 @@ flowchart LR
 
 ### 动态采样的旧策略快照（2026-12-12 修复）
 
+**如何核对优化步？** 查看本地 `metrics.jsonl` 中的 `train/rollout_step` 和 `train/optimizer_step`。每攒齐一批执行两次优化，缓冲时优化步可连续保持不变。修复快照后的首个 DAPO 运行 `sb1v273x` 第 7 轮累计更新了 10 次，旧 Forge 跟踪器却把采样轮号写进优化步字段。此运行的云端曲线按采样轮解读。后续进程由[跟踪器](../../src/monitor/forge.py)保留训练器提供的优化步。
+
 **代码带读**　[训练入口](../../src/algos/grpo_training.py) 在筛选混合组后立即用当轮权重计算逐 token 的 `old_logprobs`，将 CPU FP32 快照、序列和优势一起入队。冻结的 `ref` 仍可延迟到出队时计算。对跨更新的样本，首轮 ratio 可偏离 1。
 
 ```mermaid

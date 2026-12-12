@@ -222,8 +222,9 @@ class ForgeRun:
         return self.run.url
 
     def log_metrics(self, metrics: dict[str, int | float], *, step: int) -> None:
-        """训练器可复用此接口；step 必须是真实优化器步数，不能编造曲线。"""
-        self.run.log({**metrics, self.step_metric: step}, step=step)
+        """step 决定日志写入顺序，横轴优先使用训练器传入的实际计数。"""
+        # 在线 RL 每轮采样可能更新多次，也可能只缓冲。保留真实优化步。
+        self.run.log({self.step_metric: step, **metrics}, step=step)
 
     def close(self, *, exit_code: int = 0) -> None:
         if not self._closed:

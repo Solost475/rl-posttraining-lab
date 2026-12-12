@@ -376,6 +376,14 @@ def test_training_metrics_use_real_optimizer_step_axis(
     sdk["run"].log.assert_called_once_with(
         {"train/loss": 1.5, "train/optimizer_step": 7}, step=7
     )
+    # 在线训练按采样轮写日志，动态凑批时可连续两轮停在同一优化步。
+    for rollout_step in (8, 9):
+        metrics = {"train/rollout_step": rollout_step, "train/optimizer_step": 10}
+        tracker.log_metrics(metrics, step=rollout_step)
+        sdk["run"].log.assert_called_with(
+            {"train/rollout_step": rollout_step, "train/optimizer_step": 10},
+            step=rollout_step,
+        )
     assert sdk["init"].call_args.kwargs["settings"].x_disable_stats is False
     tracker.close()
 
