@@ -28,7 +28,7 @@
 
 ## 当前任务与阶段
 
-已完成 DAPO / DAPO-KL 旧策略快照修复和干净仓库的离线复现验收。GitHub Actions 工作流已写入，远端状态见文末。
+两项 P0 已通过 CPU 验收。DAPO / DAPO-KL 旧策略快照回归、干净仓库离线复现和 GitHub Actions 首次运行均通过。修复后的 GPU 训练及评测尚待实测。
 
 **历史实验进度**　11 组模型已完成 `GSM8K Val-500` 和 22 次 `--final` 终评，另有 2 组 `Pass@k`。现有得分对应原训练实现与单一训练种子。DAPO-KL 的 MATH-500 得分为 181/500（36.20%），相对 Initial 的未校正配对检验为 `p=0.00955`，直接对比 DAPO 为 `p=0.149`。KL 的效果和动态凑批修复对得分的影响均待复核。
 
@@ -912,5 +912,6 @@ GPU 检查实际使用：
 
 ### 2026-12-12　P0 持续集成
 
-- [GitHub Actions](.github/workflows/ci.yml) 对主分支推送及拉取请求运行 `bash scripts/run_ci.sh`，使用只读仓库权限、固定版本的 checkout 和 uv。入口已在本地全新检出中验收，远端首次执行待验证。验收条件为 GitHub 的 CPU checks 作业成功。
-- `actionlint 1.7.12` 校验通过。核心计划的 14 次调用均通过对应 CLI 的参数解析及配置路径检查。GitHub 已接收 `cabcf66` 与 `6d552fb`。首次推送工作流时 GitHub 拒绝写入，因为 GitHub CLI 的 OAuth 授权缺少 `workflow` 范围。下一步由仓库所有者完成 `gh auth refresh -h github.com -s workflow` 授权后重推并核查作业。
+- [GitHub Actions](.github/workflows/ci.yml) 对主分支推送及拉取请求运行 `bash scripts/run_ci.sh`，使用只读仓库权限、固定版本的 checkout 和 uv。`actionlint 1.7.12` 校验通过。核心计划的 14 次调用均通过对应 CLI 的参数解析及配置路径检查。
+- GitHub 已接收 `cabcf66` 与 `6d552fb`。首次推送工作流时 WSL 端 GitHub CLI 缺少 `workflow` 权限。仓库所有者在 Windows 端完成授权后，使用同一账号的 Windows GitHub CLI 凭据助手单次推送 `0ef09e0` 成功。
+- [CPU checks 首次运行](https://github.com/Solost475/rl-posttraining-lab/actions/runs/48925440305) 成功。Ubuntu 24.04 的 `offline` 作业耗时 1 分 34 秒，Ruff 和 92 个文件的格式检查通过，pytest 为 481 passed、5 个 GPU 集成测试跳过。登记表导出 13 行验证及采样结果和 22 行终评结果，核心命令预览成功。P0 持续集成验收完成，后续由推送与拉取请求自动触发。
