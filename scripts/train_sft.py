@@ -40,8 +40,13 @@ def main() -> None:
         type=int,
         help="Stop after this many real optimizer steps; marks the run provisional.",
     )
+    parser.add_argument(
+        "--no-track", action="store_true", help="Disable Forge logging."
+    )
     args = parser.parse_args()
     config = load_sft_config(args.config)
+    if args.no_track:
+        config = replace(config, tracking_config=None)
     if args.epochs is not None:
         config = replace(config, epochs=args.epochs)
     try:
@@ -65,6 +70,7 @@ def main() -> None:
             torch.cuda.empty_cache()
             evaluation = replace(
                 load_evaluation_config(config.evaluation_config),
+                tracking_config=config.tracking_config,
                 checkpoint_manifest=Path(result["run_directory"])
                 / result["final_checkpoint"]
                 / "checkpoint.json",

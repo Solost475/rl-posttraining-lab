@@ -194,11 +194,13 @@ class _TinyTokenizer:
 
 def test_run_ppo_cpu_end_to_end_updates_actor_and_critic_and_saves_checkpoint(
     tmp_path: Path,
+    sft_bundle: dict[str, Path],
 ) -> None:
     config = load_ppo_config(PROJECT_ROOT / "configs" / "ppo_gsm8k_seed42.yaml")
     config = replace(
         config,
         tracking_config=None,
+        evaluation_config=sft_bundle["evaluation"],
         prompts_per_step=2,
         group_size=2,
         rollout_steps=2,
@@ -216,19 +218,6 @@ def test_run_ppo_cpu_end_to_end_updates_actor_and_critic_and_saves_checkpoint(
             final_evaluation=False,
         ),
     )
-
-    from algos.sft_data import load_training_split
-    from eval.gsm8k import load_evaluation_config
-
-    eval_cfg = load_evaluation_config(config.evaluation_config)
-    _, train_examples = load_training_split(eval_cfg.data_manifest)
-    from rewards.verifier import extract_reference_answer
-
-    # 构造一正一负回答，确保奖励有方差且验证器通过。
-    ans_map = {
-        ex["question"]: extract_reference_answer(ex["answer"])
-        for ex in train_examples[:16]
-    }
 
     def _tiny_loader(
         _manifest_path: Path,
@@ -250,16 +239,11 @@ def test_run_ppo_cpu_end_to_end_updates_actor_and_critic_and_saves_checkpoint(
         _tok: Any, _model: Any, prompts: list[str], cfg: Any, _dev: torch.device
     ) -> list[list[dict[str, Any]]]:
         groups = []
-        for prompt in prompts:
-            q = prompt.split("\nReason step by step", 1)[0]
-            ref = ans_map.get(q, "42")
+        for _ in prompts:
             items = []
             for s_idx in range(cfg.group_size):
-                txt = (
-                    f"Step 1. \\boxed{{{ref}}}"
-                    if s_idx % 2 == 0
-                    else "Wrong \\boxed{-99999}"
-                )
+                # 合成题的参考答案均为 5，一正一负保证奖励有方差。
+                txt = r"Step 1. \boxed{5}" if s_idx % 2 == 0 else r"Wrong \boxed{0}"
                 items.append(
                     {
                         "generated_text": txt,
@@ -291,6 +275,7 @@ def test_run_ppo_cpu_end_to_end_updates_actor_and_critic_and_saves_checkpoint(
         for line in (run_dir / "metrics.jsonl").read_text(encoding="utf-8").splitlines()
     ]
     assert len(metric_rows) == 2
+    assert metric_rows[0]["train/reward_mean"] == 0.5
     assert "train/value_loss" in metric_rows[0]
     assert "train/explained_variance" in metric_rows[0]
     assert "train/critic_learning_rate" in metric_rows[0]
@@ -298,5 +283,5 @@ def test_run_ppo_cpu_end_to_end_updates_actor_and_critic_and_saves_checkpoint(
     ckpt_json = run_dir / summary["final_checkpoint"] / "checkpoint.json"
     assert ckpt_json.is_file()
     assert (run_dir / "value_heads" / "step-000004.pt").is_file()
-    manifest = read_checkpoint(ckpt_json, eval_cfg.model_manifest)
+    manifest = read_checkpoint(ckpt_json, sft_bundle["initial"])
     assert manifest["algorithm"] == "PPO"

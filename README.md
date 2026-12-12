@@ -2,7 +2,7 @@
 
 在单张 **NVIDIA RTX 5070 Ti（16GB，Blackwell `sm_120`）** 上，以同一个指令微调基模 **`Qwen2.5-0.5B-Instruct`**（记作 `Initial`，固定 commit `7ae55760`）为起点，用**严格等生成预算（~`8.5M` token）**与**原生 PyTorch 白盒实现**，系统对比 **11 组数学推理后训练模型（10 组主线 + `DAPO-KL` 单变量消融）**，并在 **`GSM8K Val-500`**、封存 **`GSM8K test`（1,319 题）** 与跨域 **`MATH-500`（500 题）** 上实现 **11×3 全矩阵齐平评测**（`--final` 22/22 同步私有 Forge）。
 
-> **协作与透明度说明**：本项目采用 **AI 白盒实现 + 带读模式**（见 [AGENTS.md](AGENTS.md)）——基础设施与核心算法均以高可读、带中文注释的原生 PyTorch 编写（不依赖黑盒 Trainer 调包），配有 **474 条离线单元测试**；研究问题设计、公平预算对齐、验证器人工核对与实验决策由项目负责人主导。所有结果均来自本地不可变 JSON/JSONL，并同步至私有 Forge（W&B 协议）项目。
+> **协作与透明度说明**：本项目采用 **AI 白盒实现 + 带读模式**（见 [AGENTS.md](AGENTS.md)）——基础设施与核心算法均以高可读、带中文注释的原生 PyTorch 编写（不依赖黑盒 Trainer 调包），配有 **481 条离线测试**；研究问题设计、公平预算对齐、验证器人工核对与实验决策由项目负责人主导。所有结果均来自本地不可变 JSON/JSONL，并同步至私有 Forge（W&B 协议）项目。
 
 ---
 
@@ -101,7 +101,7 @@ rl-posttraining-lab/
 │   ├── eval/                # gsm8k.py (Val 贪心)、sampling.py & pass_at_k.py、final_test.py (--final)
 │   └── monitor/             # forge.py、experiments.py、plots.py、final_plots.py、case_review.py
 ├── scripts/                 # 薄封装 CLI 入口（下载、训练、评测、报表出图、Forge 同步、冒烟）
-├── tests/                   # 474 条离线 CPU 单元测试 + 5 个 --run-gpu 可选 GPU 集成测试
+├── tests/                   # 481 条离线 CPU 测试 + 5 个 --run-gpu 可选 GPU 集成测试
 └── reports/
     ├── runs/                # 11 条冻结 Val-500 注册 YAML（10 主线 + DAPO-KL）
     ├── sampling_runs/       # Initial & GRPO Pass@k 采样评测注册 YAML
@@ -115,31 +115,48 @@ rl-posttraining-lab/
 
 ## 快速开始与复现命令
 
-环境要求：Python `3.12`（`uv` 锁定 `torch==2.14.1+cu132`、`transformers>=5.20.2`、`math-verify>=0.9.0`）、单卡 16GB CUDA GPU。
+### 干净仓库验收
+
+Linux x86-64 和 Python 3.12。首次安装会下载锁定依赖，包含 CUDA 版 PyTorch。下列检查可在 CPU 上运行，使用合成数据和随机初始化的小模型。DPO、GRPO 对照 `trl==1.20.0` 的 Trainer 检查损失和输出层梯度。
 
 ```bash
-# 1. 安装锁定依赖
-uv sync --dev
+bash scripts/run_ci.sh
+```
 
-# 2. 离线代码检查与单元测试（默认不加载 GPU 模型：474 passed, 5 skipped）
-uv run ruff check .
-uv run ruff format --check .
-uv run pytest -q
+该入口执行 `uv sync --locked --dev`，随后离线运行 Ruff、pytest（481 passed，5 个 GPU 集成测试跳过）、历史成绩导出和核心命令预览。单独查看已登记的历史成绩可运行以下命令。
+
+```bash
+uv run --locked python scripts/make_report.py --registry-only
+uv run --locked python scripts/make_final_report.py --registry-only
+```
+
+`outputs/reports/validation_registry.csv` 包含 11 次贪心与 2 次采样评测，`final_registry.csv` 包含 22 次终评。两张表按原始比例列出准确率和 Pass@k。干净仓库缺少全部逐题文件时，默认也导出登记表。完整的哈希复核、配对统计和绘图需要本机原始记录。部分文件缺失时，可显式用 `--registry-only` 读取 YAML 摘要。
+
+### 单卡实验
+
+正式训练使用 16 GB CUDA 显卡。准备好 Initial 和 GSM8K 训练划分后，可通过串行入口执行全部训练及验证，输出按次隔离在 `outputs/core/`。可用 `--pool-summary PATH` 复用已完成的采样池。项目成员默认使用配置好的私有 Forge，独立复现可加 `--no-track`。
+
+```bash
+uv run --locked python scripts/download_initial.py
+uv run --locked python data/prepare_gsm8k.py --config configs/gsm8k.yaml
+bash scripts/run_core.sh --dry-run --no-track  # 只打印命令计划
+bash scripts/run_core.sh --no-track            # 启动单卡实验
+```
+
+逐项运行时，将 `POOL_SUMMARY` 设为采样池输出的 `pool_summary.json` 路径，`CKPT_DIR` 设为目标 checkpoint 目录。
+
+```bash
 # 可选：显式启用真实本地 GPU 集成测试
 # uv run pytest --run-gpu tests/integration/ -v
 
-# 3. 准备初始模型与 GSM8K train/val 数据划分
-uv run python scripts/download_initial.py
-uv run python data/prepare_gsm8k.py --config configs/gsm8k.yaml
-
-# 4. 离线共享采样池与训练入口（均支持 --dry-run）
+# 离线共享采样池与训练入口（训练脚本支持 --dry-run）
 uv run python scripts/train_sft.py  --config configs/sft_gsm8k_seed42.yaml
 uv run python scripts/build_rollout_pool.py --config configs/rollout_pool_gsm8k_seed42.yaml
-uv run python scripts/train_rsft.py --config configs/rsft_gsm8k_seed42.yaml --pool-summary <pool_summary.json>
-uv run python scripts/train_rsft.py --config configs/rsft_matched_gsm8k_seed42.yaml --pool-summary <pool_summary.json>
-uv run python scripts/train_dpo.py  --config configs/dpo_gsm8k_seed42.yaml --pool-summary <pool_summary.json>
+uv run python scripts/train_rsft.py --config configs/rsft_gsm8k_seed42.yaml --pool-summary "${POOL_SUMMARY:?}"
+uv run python scripts/train_rsft.py --config configs/rsft_matched_gsm8k_seed42.yaml --pool-summary "${POOL_SUMMARY:?}"
+uv run python scripts/train_dpo.py  --config configs/dpo_gsm8k_seed42.yaml --pool-summary "${POOL_SUMMARY:?}"
 
-# 5. 在线 RL 训练（GRPO / Dr.GRPO / RLOO / DAPO / DAPO-KL 共用 train_grpo.py，YAML 驱动消融）
+# 在线 RL 训练（GRPO / Dr.GRPO / RLOO / DAPO / DAPO-KL 共用 train_grpo.py，YAML 驱动消融）
 uv run python scripts/train_grpo.py --config configs/grpo_gsm8k_seed42.yaml
 uv run python scripts/train_grpo.py --config configs/dr_grpo_gsm8k_seed42.yaml
 uv run python scripts/train_grpo.py --config configs/rloo_gsm8k_seed42.yaml
@@ -147,12 +164,12 @@ uv run python scripts/train_grpo.py --config configs/dapo_gsm8k_seed42.yaml
 uv run python scripts/train_grpo.py --config configs/dapo_kl_gsm8k_seed42.yaml --output-dir outputs/dapo_kl
 uv run python scripts/train_ppo.py  --config configs/ppo_gsm8k_seed42.yaml
 
-# 6. 验证集评测（贪心 & Pass@k）与 8 张验证集高清图
-uv run python scripts/evaluate.py --config configs/eval_gsm8k.yaml --checkpoint <ckpt_dir>
-uv run python scripts/evaluate_sampling.py --config configs/eval_gsm8k_sampling.yaml --checkpoint <ckpt_dir>
+# 验证集评测（贪心 & Pass@k）与 8 张验证集高清图
+uv run python scripts/evaluate.py --config configs/eval_gsm8k.yaml --checkpoint "${CKPT_DIR:?}"
+uv run python scripts/evaluate_sampling.py --config configs/eval_gsm8k_sampling.yaml --checkpoint "${CKPT_DIR:?}"
 uv run python scripts/make_report.py
 
-# 7. E6 封存最终盲测（必须显式传 --final）与 4 张终评高清图
+# E6 封存最终盲测（必须显式传 --final）与 4 张终评高清图
 uv run python data/prepare_final_tests.py --final --config configs/final_tests.yaml
 uv run python scripts/evaluate_final.py --final --config configs/eval_gsm8k_final.yaml --all-registered --skip-existing
 uv run python scripts/evaluate_final.py --final --config configs/eval_math500_final.yaml --all-registered --skip-existing

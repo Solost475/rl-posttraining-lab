@@ -30,10 +30,14 @@ def main() -> None:
         action="store_true",
         help="Also compute teacher-forced loss/token metrics on exactly this validation membership.",
     )
+    parser.add_argument(
+        "--no-track", action="store_true", help="Disable Forge logging."
+    )
     args = parser.parse_args()
     config = load_evaluation_config(args.config.expanduser().resolve())
     config = replace(
         config,
+        tracking_config=None if args.no_track else config.tracking_config,
         checkpoint_manifest=args.checkpoint.expanduser().resolve()
         if args.checkpoint
         else config.checkpoint_manifest,

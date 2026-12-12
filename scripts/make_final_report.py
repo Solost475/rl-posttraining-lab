@@ -11,7 +11,11 @@ from typing import Any
 import yaml
 
 from eval.final_test import record_final_registry, upload_final_eval_to_forge
-from monitor.experiments import EvaluationRecord, load_evaluation_record
+from monitor.experiments import (
+    EvaluationRecord,
+    export_registry_summary,
+    load_evaluation_record,
+)
 from monitor.final_plots import (
     paired_test_comparison,
     pearson_r,
@@ -90,9 +94,24 @@ def main() -> None:
         help="Upload any registered final runs that do not yet have a forge_run_id.",
     )
     parser.add_argument("--no-plots", action="store_true")
+    parser.add_argument(
+        "--registry-only",
+        action="store_true",
+        help="Export recorded YAML scores without local run files.",
+    )
     args = parser.parse_args()
 
     report_root = args.report_root.expanduser().resolve()
+    if args.registry_only and args.sync_forge:
+        parser.error("--sync-forge requires local per-question records")
+    if not args.sync_forge and export_registry_summary(
+        report_root,
+        PROJECT_ROOT,
+        args.output_dir,
+        final=True,
+        registry_only=args.registry_only,
+    ):
+        return
     gsm_final = _load_final_benchmark_records(report_root, "gsm8k_test")
     math_final = _load_final_benchmark_records(report_root, "math500_test")
 

@@ -80,7 +80,7 @@ def manifest_path(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def loaders(monkeypatch: pytest.MonkeyPatch) -> tuple[Mock, Mock]:
+def pool_loaders(monkeypatch: pytest.MonkeyPatch) -> tuple[Mock, Mock]:
     tokenizer = Mock(vocab_size=151643)
     inputs = {
         "input_ids": torch.tensor([[1, 2, 3]]),
@@ -108,15 +108,22 @@ def loaders(monkeypatch: pytest.MonkeyPatch) -> tuple[Mock, Mock]:
     monkeypatch.setattr(
         hf_backend.AutoModelForCausalLM, "from_pretrained", model_loader
     )
-    # 替身只用于常规 CPU 回归，不会注入未请求它的真实 GPU 集成测试。
-    monkeypatch.setattr(torch.cuda, "is_available", Mock(return_value=True))
-    monkeypatch.setattr(torch.cuda, "is_bf16_supported", Mock(return_value=True))
     monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", Mock())
     monkeypatch.setattr(torch.cuda, "synchronize", Mock())
     monkeypatch.setattr(torch.cuda, "get_device_name", Mock(return_value="test GPU"))
     monkeypatch.setattr(torch.cuda, "max_memory_allocated", Mock(return_value=1024))
     monkeypatch.setattr(torch.cuda, "max_memory_reserved", Mock(return_value=2048))
     return tokenizer_loader, model_loader
+
+
+@pytest.fixture
+def loaders(
+    pool_loaders: tuple[Mock, Mock], monkeypatch: pytest.MonkeyPatch
+) -> tuple[Mock, Mock]:
+    # 只有测试真实加载路径时才模拟 CUDA 可用性，避免 CPU 优化器尝试访问 CUDA 流。
+    monkeypatch.setattr(torch.cuda, "is_available", Mock(return_value=True))
+    monkeypatch.setattr(torch.cuda, "is_bf16_supported", Mock(return_value=True))
+    return pool_loaders
 
 
 @pytest.fixture

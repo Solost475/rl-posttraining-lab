@@ -1,3 +1,4 @@
+import csv
 import hashlib
 import json
 import math
@@ -11,6 +12,68 @@ from typing import Any
 import yaml
 
 OUTCOMES = ("correct", "incorrect", "format_failure", "parse_failure", "truncated")
+
+
+def export_registry_summary(
+    report_root: Path,
+    project_root: Path,
+    output_dir: Path,
+    *,
+    final: bool,
+    registry_only: bool,
+) -> bool:
+    """干净检出可读历史汇总。有任何原始文件时默认走完整校验，避免掩盖损坏。"""
+    patterns = (
+        ("final_runs/*/*.yaml",) if final else ("runs/*.yaml", "sampling_runs/*.yaml")
+    )
+    rows = []
+    for pattern in patterns:
+        for path in sorted(report_root.glob(pattern)):
+            entry = yaml.safe_load(path.read_text(encoding="utf-8"))
+            source = entry["source"]
+            if not registry_only and any(
+                (project_root / source[key]).exists()
+                for key in ("summary", "samples", "groups")
+                if key in source
+            ):
+                return False
+            stats = entry.get("statistics", {})
+            sampling = entry.get("sampling_metrics", {})
+            examples = (stats or sampling)["examples"]
+            accuracy = stats.get("greedy_accuracy")
+            if stats and not math.isclose(stats["correct"] / examples, accuracy):
+                raise ValueError(f"Registered accuracy does not match counts: {path}")
+            rows.append(
+                {
+                    "id": entry["id"],
+                    "algorithm": entry["algorithm"],
+                    "benchmark": entry.get("benchmark", "gsm8k_validation"),
+                    "scope": entry.get("evaluation_scope", "validation"),
+                    "provisional": entry.get("provisional", False),
+                    "training_seed": entry.get("training_seed"),
+                    "evaluation_seed": entry["evaluation_seed"],
+                    "examples": examples,
+                    "correct": stats.get("correct"),
+                    "greedy_accuracy": accuracy,
+                    **{
+                        f"pass_at_{k}": sampling.get("pass_at_k", {}).get(str(k))
+                        for k in (1, 2, 4, 8)
+                    },
+                    "summary_sha256": source["summary_sha256"],
+                }
+            )
+    if not rows:
+        raise ValueError(f"No registered evaluations under {report_root}")
+
+    # 单独命名，防止覆盖基于逐题原始文件的配对统计和图表。
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output = output_dir / ("final_registry.csv" if final else "validation_registry.csv")
+    with output.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"YAML registry only ({len(rows)} runs, source files unverified): {output}")
+    return True
 
 
 def sha256_file(path: Path) -> str:

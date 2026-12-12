@@ -65,7 +65,7 @@ def pool_cfg_path(sft_bundle: dict[str, Path]) -> Path:
 def test_rollout_pool_builds_and_resumes_from_partial_file_preserving_costs(
     sft_bundle: dict[str, Path],
     pool_cfg_path: Path,
-    loaders: tuple[Mock, Mock],
+    pool_loaders: tuple[Mock, Mock],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     initial_manifest = json.loads(sft_bundle["initial"].read_text(encoding="utf-8"))
@@ -75,8 +75,8 @@ def test_rollout_pool_builds_and_resumes_from_partial_file_preserving_costs(
         Mock(
             return_value=(
                 initial_manifest,
-                loaders[0].return_value,
-                loaders[1].return_value,
+                pool_loaders[0].return_value,
+                pool_loaders[1].return_value,
             )
         ),
     )
@@ -147,7 +147,7 @@ def test_rollout_pool_builds_and_resumes_from_partial_file_preserving_costs(
 def _build_complete_test_pool(
     sft_bundle: dict[str, Path],
     pool_cfg_path: Path,
-    loaders: tuple[Mock, Mock],
+    pool_loaders: tuple[Mock, Mock],
     monkeypatch: pytest.MonkeyPatch,
 ) -> Path:
     initial_manifest = json.loads(sft_bundle["initial"].read_text(encoding="utf-8"))
@@ -157,8 +157,8 @@ def _build_complete_test_pool(
         Mock(
             return_value=(
                 initial_manifest,
-                loaders[0].return_value,
-                loaders[1].return_value,
+                pool_loaders[0].return_value,
+                pool_loaders[1].return_value,
             )
         ),
     )
@@ -199,12 +199,12 @@ def _build_complete_test_pool(
 def test_rsft_and_rsft_matched_selection_and_discarded_cost_accounting(
     sft_bundle: dict[str, Path],
     pool_cfg_path: Path,
-    loaders: tuple[Mock, Mock],
+    pool_loaders: tuple[Mock, Mock],
     sft_tokenizer: Mock,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     pool_summary_path = _build_complete_test_pool(
-        sft_bundle, pool_cfg_path, loaders, monkeypatch
+        sft_bundle, pool_cfg_path, pool_loaders, monkeypatch
     )
     manifest, rows = load_training_split(sft_bundle["manifest"])
 
@@ -254,13 +254,13 @@ def test_rsft_and_rsft_matched_selection_and_discarded_cost_accounting(
 def test_rsft_cpu_training_creates_verified_rsft_checkpoint(
     sft_bundle: dict[str, Path],
     pool_cfg_path: Path,
-    loaders: tuple[Mock, Mock],
+    pool_loaders: tuple[Mock, Mock],
     sft_tokenizer: Mock,
     cpu_model: PreTrainedModel,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     pool_summary_path = _build_complete_test_pool(
-        sft_bundle, pool_cfg_path, loaders, monkeypatch
+        sft_bundle, pool_cfg_path, pool_loaders, monkeypatch
     )
     monkeypatch.setattr(
         sft_training.AutoTokenizer,

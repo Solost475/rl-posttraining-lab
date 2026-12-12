@@ -551,6 +551,10 @@ flowchart LR
 
 ## E4 进阶：DAPO（等预算动态采样大省 24% 时间、`T=1.0` 冲顶 63.8%，定量抓出 0.5B 小模型 `kl_beta=0` 的遗忘边界！）
 
+### 离线复核损失和梯度
+
+用 `uv run pytest -q tests/test_trl_alignment.py` 对照固定版本 `trl==1.20.0`。在同一 CPU 微型模型上向两套损失提供相同的预计算参考概率，检查标量损失和输出层梯度。DPO 使用 sigmoid，GRPO 使用逐序列均值和固定优势，分别激活正、负优势的裁剪。TRL 的 `use_bias_correction_kl=False` 对齐本项目直接叠加 k3 的定义。该检查覆盖目标函数，采样时点另由跨批测试验证。
+
 ### 动态采样的旧策略快照（2026-12-12 修复）
 
 **代码带读**　[训练入口](../../src/algos/grpo_training.py) 在筛选混合组后立即用当轮权重计算逐 token 的 `old_logprobs`，将 CPU FP32 快照、序列和优势一起入队。冻结的 `ref` 仍可延迟到出队时计算。对跨更新的样本，首轮 ratio 可偏离 1。

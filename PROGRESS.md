@@ -28,7 +28,7 @@
 
 ## 当前任务与阶段
 
-已完成 DAPO / DAPO-KL 旧策略快照修复的 CPU 回归。下一步在干净仓库验收离线复现。
+已完成 DAPO / DAPO-KL 旧策略快照修复和干净仓库的离线复现验收。下一步接入 GitHub Actions。
 
 **历史实验进度**　11 组模型已完成 `GSM8K Val-500` 和 22 次 `--final` 终评，另有 2 组 `Pass@k`。现有得分对应原训练实现与单一训练种子。DAPO-KL 的 MATH-500 得分为 181/500（36.20%），相对 Initial 的未校正配对检验为 `p=0.00955`，直接对比 DAPO 为 `p=0.149`。KL 的效果和动态凑批修复对得分的影响均待复核。
 
@@ -902,3 +902,10 @@ GPU 检查实际使用：
 - [训练循环](src/algos/grpo_training.py) 在本轮首次更新前计算每条保留轨迹的行为策略概率，连同序列和优势一起缓存。按发生轮次记录 old 前向耗时和输入 token，KL 参考模型仍在出队时计算。末轮同时有整批和尾批时共用采样时的权重。
 - [GRPO 测试](tests/test_grpo.py) 改用合成题和临时模型清单。新增两项跨策略回归，旧实现分别有 12/48、24/60 个有效 token 超出绝对误差 1e-6，修复后全部通过。隐藏 CUDA 运行该文件共 15 项通过，核对了丢弃成本、优化步数、前向 token 和多轮概率复用。
 - [学习笔记](reports/notes/learning_notes.md) 和 [README](README.md) 标明原始成绩对应的实现。GPU 训练、验证和终评得分待实测。本阶段验收范围为 CPU 数值正确性。下一阶段验收要求为隔离本地数据与 CUDA 后默认测试通过、能从 Git 登记查看结果。
+
+### 2026-12-12　P0 清洁环境复现与 TRL 数值对齐
+
+- [测试夹具](tests/conftest.py) 将模型加载所需的 CUDA 模拟与 CPU 优化器隔离。GRPO、PPO 端到端测试使用合成数据和临时清单。[数值对齐测试](tests/test_trl_alignment.py) 在 CPU 上直接调用开发依赖 `trl==1.20.0` 的 DPOTrainer 与 GRPOTrainer，核对 sigmoid DPO、逐序列 GRPO 的损失与输出层权重梯度。GRPO 同步关闭 TRL 的额外 KL 重要性比加权，匹配当前 k3 目标。
+- [核心实验入口](scripts/run_core.sh) 串行复用正式 CLI，独立复现使用 `--no-track`。通过 `--dry-run` 和模拟子进程验证同一次运行内共享采样池、GRPO checkpoint 传递、验证集隔离。正式单卡训练待实测。
+- [两种报表](src/monitor/experiments.py) 可从 Git 内 YAML 独立导出登记分数。仅凭登记导出的 CSV 单独命名并标注原始文件未验证。原始记录部分缺失时，默认严格校验仍会报错。
+- 在临时目录用 Git 索引重新检出、按锁文件新建虚拟环境，运行 [本地 CI](scripts/run_ci.sh)。隐藏 CUDA、模型下载和跟踪均关闭时，Ruff 与格式检查通过，481 项通过、5 项 GPU 集成测试跳过。两个报表入口用 `--registry-only` 及默认 `--no-plots` 分别导出 13 行验证及采样登记和 22 行终评登记。下一步目标为推送与拉取请求自动执行相同检查。

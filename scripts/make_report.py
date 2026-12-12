@@ -8,6 +8,7 @@ import yaml
 
 from monitor.experiments import (
     comparable_evaluations,
+    export_registry_summary,
     load_evaluation_record,
     sha256_file,
 )
@@ -111,7 +112,22 @@ def main() -> None:
         "--reference-id",
         help="Explicit Initial reference when several baselines are registered.",
     )
+    parser.add_argument(
+        "--registry-only",
+        action="store_true",
+        help="Export recorded YAML scores without local run files.",
+    )
     args = parser.parse_args()
+    if args.registry_only and args.reference_id:
+        parser.error("--reference-id requires local per-question records")
+    if not args.reference_id and export_registry_summary(
+        args.report_root,
+        PROJECT_ROOT,
+        args.output_dir,
+        final=False,
+        registry_only=args.registry_only,
+    ):
+        return
     entries = []
     for path in sorted((args.report_root / "runs").glob("*.yaml")):
         entry = yaml.safe_load(path.read_text(encoding="utf-8"))

@@ -162,7 +162,7 @@ def _make_sample(text: str, idx: int, tokens: int) -> dict[str, object]:
 
 def _build_test_pool(
     sft_bundle: dict[str, Path],
-    loaders: tuple[Mock, Mock],
+    pool_loaders: tuple[Mock, Mock],
     monkeypatch: pytest.MonkeyPatch,
 ) -> Path:
     pool_yaml = sft_bundle["config"].parent / "pool_for_dpo.yaml"
@@ -190,8 +190,8 @@ def _build_test_pool(
         Mock(
             return_value=(
                 initial_manifest,
-                loaders[0].return_value,
-                loaders[1].return_value,
+                pool_loaders[0].return_value,
+                pool_loaders[1].return_value,
             )
         ),
     )
@@ -257,10 +257,10 @@ def _distinct_dpo_tokenizer() -> Mock:
 
 def test_dpo_pairs_match_rsft_matched_chosen_exactly(
     sft_bundle: dict[str, Path],
-    loaders: tuple[Mock, Mock],
+    pool_loaders: tuple[Mock, Mock],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    pool_summary = _build_test_pool(sft_bundle, loaders, monkeypatch)
+    pool_summary = _build_test_pool(sft_bundle, pool_loaders, monkeypatch)
     manifest, rows = load_training_split(sft_bundle["manifest"])
     tok = _distinct_dpo_tokenizer()
 
@@ -306,11 +306,11 @@ def test_dpo_pairs_match_rsft_matched_chosen_exactly(
 
 def test_dpo_cpu_end_to_end_training_starts_at_ln2_improves_margin_and_saves_checkpoint(
     sft_bundle: dict[str, Path],
-    loaders: tuple[Mock, Mock],
+    pool_loaders: tuple[Mock, Mock],
     cpu_model: PreTrainedModel,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    pool_summary = _build_test_pool(sft_bundle, loaders, monkeypatch)
+    pool_summary = _build_test_pool(sft_bundle, pool_loaders, monkeypatch)
     tok = _distinct_dpo_tokenizer()
     monkeypatch.setattr(
         dpo_training.AutoTokenizer, "from_pretrained", Mock(return_value=tok)
