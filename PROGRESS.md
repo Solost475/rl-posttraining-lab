@@ -28,7 +28,7 @@
 
 ## 当前任务与阶段
 
-已完成 DAPO / DAPO-KL 旧策略快照修复和干净仓库的离线复现验收。下一步接入 GitHub Actions。
+已完成 DAPO / DAPO-KL 旧策略快照修复和干净仓库的离线复现验收。GitHub Actions 工作流已写入，远端状态见文末。
 
 **历史实验进度**　11 组模型已完成 `GSM8K Val-500` 和 22 次 `--final` 终评，另有 2 组 `Pass@k`。现有得分对应原训练实现与单一训练种子。DAPO-KL 的 MATH-500 得分为 181/500（36.20%），相对 Initial 的未校正配对检验为 `p=0.00955`，直接对比 DAPO 为 `p=0.149`。KL 的效果和动态凑批修复对得分的影响均待复核。
 
@@ -909,3 +909,8 @@ GPU 检查实际使用：
 - [核心实验入口](scripts/run_core.sh) 串行复用正式 CLI，独立复现使用 `--no-track`。通过 `--dry-run` 和模拟子进程验证同一次运行内共享采样池、GRPO checkpoint 传递、验证集隔离。正式单卡训练待实测。
 - [两种报表](src/monitor/experiments.py) 可从 Git 内 YAML 独立导出登记分数。仅凭登记导出的 CSV 单独命名并标注原始文件未验证。原始记录部分缺失时，默认严格校验仍会报错。
 - 在临时目录用 Git 索引重新检出、按锁文件新建虚拟环境，运行 [本地 CI](scripts/run_ci.sh)。隐藏 CUDA、模型下载和跟踪均关闭时，Ruff 与格式检查通过，481 项通过、5 项 GPU 集成测试跳过。两个报表入口用 `--registry-only` 及默认 `--no-plots` 分别导出 13 行验证及采样登记和 22 行终评登记。下一步目标为推送与拉取请求自动执行相同检查。
+
+### 2026-12-12　P0 持续集成
+
+- [GitHub Actions](.github/workflows/ci.yml) 对主分支推送及拉取请求运行 `bash scripts/run_ci.sh`，使用只读仓库权限、固定版本的 checkout 和 uv。入口已在本地全新检出中验收，远端首次执行待验证。验收条件为 GitHub 的 CPU checks 作业成功。
+- `actionlint 1.7.12` 校验通过。核心计划的 14 次调用均通过对应 CLI 的参数解析及配置路径检查。GitHub 已接收 `cabcf66` 与 `6d552fb`。首次推送工作流时 GitHub 拒绝写入，因为 GitHub CLI 的 OAuth 授权缺少 `workflow` 范围。下一步由仓库所有者完成 `gh auth refresh -h github.com -s workflow` 授权后重推并核查作业。
