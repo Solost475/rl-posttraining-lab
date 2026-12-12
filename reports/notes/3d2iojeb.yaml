@@ -1,0 +1,19 @@
+stage: E4
+algorithm: DAPO
+job_type: eval
+run_id: 3d2iojeb
+source_training_run_id: sb1v273x
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 核对旧策略快照修复后 DAPO 第 1082 个优化步的 GSM8K Val-500 贪心结果。
+observations:
+  - seed 42，336/500（67.2%），95% Wilson 区间 62.97%–71.17%。相对 Initial 72 题转对、45 题转错，净增 5.4 个百分点，精确双侧 McNemar p=0.01586。
+  - 相对旧版 pmkw1wkv，65 题转对、62 题转错，净增 3 题（+0.6 个百分点，p=0.859）。Easy、Medium、Hard 分别答对 114/122、136/157、86/221 题，比旧版少 5、多 7、多 1 题。
+  - 均长从 260.0 降到 212.5 token，截断从 11 题降到 4 题。格式失败 0，解析失败 1。验证生成 106240 token，评测总耗时 1437.0 秒，独立评测参考 loss 为 1.3340。
+hypotheses_pending_verification:
+  - 回答变短与截断减少同时出现。需逐题复核原本答对而本次答错的简单题中是否存在省略关键计算步骤的情况。
+limitations:
+  - 单个训练种子，验证集上的配对检验仅描述本次样本差异。新 checkpoint 仅有验证结果。
+next_actions:
+  - 核对其他训练种子上的回答长度、截断率和配对差值。
+owner_causal_conclusions: []

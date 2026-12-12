@@ -28,9 +28,9 @@
 
 ## 当前任务与阶段
 
-两项 P0 已通过 CPU 验收。修复后的 [DAPO 正式训练](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/sb1v273x) 已于 2026-12-12 11:37（北京时间）启动。DAPO-KL 已在同一张卡上排队，等待 DAPO 训练与 Val-500 验证成功。两组新成绩待验收。
+**当前状态**　2026-12-12 21:04 已完成快照修复后的两组正式训练及 GSM8K Val-500 验证。[DAPO](reports/runs/3d2iojeb.yaml) 336/500（67.2%），[DAPO-KL](reports/runs/3jzqji2z.yaml) 353/500（70.6%）。14 个 checkpoint、两次逐题验证和四条私有 Forge 运行均已核验。重跑的覆盖范围为验证集。
 
-**历史实验进度**　11 组模型已完成 `GSM8K Val-500` 和 22 次 `--final` 终评，另有 2 组 `Pass@k`。现有得分对应原训练实现与单一训练种子。DAPO-KL 的 MATH-500 得分为 181/500（36.20%），相对 Initial 的未校正配对检验为 `p=0.00955`，直接对比 DAPO 为 `p=0.149`。KL 的效果和动态凑批修复对得分的影响均待复核。
+**历史实验进度**　11 组模型已完成 `GSM8K Val-500` 和 22 次 `--final` 终评，另有 2 组 `Pass@k`。现有得分对应原训练实现与单一训练种子。DAPO-KL 的 MATH-500 得分为 181/500（36.20%），相对 Initial 的未校正配对检验为 `p=0.00955`，直接对比 DAPO 为 `p=0.149`。快照修复版的跨种子方差与测试集成绩仍待评估。
 
 | 部分 | 状态 | 验收依据或待完成事项 |
 | --- | --- | --- |
@@ -927,3 +927,13 @@ GPU 检查实际使用：
 
 - 核对 `sb1v273x` 的 Forge 历史与本地 `metrics.jsonl` 时发现，第 7 轮已完成 10 次优化，Forge 将采样轮号 7 覆盖到了 `train/optimizer_step`。运行中的此进程使用启动版本，已在私有 Forge 备注中标明横轴含义并回读确认。此运行逐轮真实步数以本地记录为准。
 - [跟踪器](src/monitor/forge.py) 使用采样轮号控制日志顺序，保留训练器提供的优化步。已排队的 DAPO-KL 启动时将加载修复。训练公式与参数由原配置控制。[横轴回归](tests/test_experiment_tracking.py) 在旧版复现覆盖问题，修复后覆盖了多次更新和仅缓冲两种情形。Ruff、格式及 CPU 测试通过（481 passed，5 skipped）。待 DAPO-KL 启动后按同一采样轮核对本地与云端优化步。
+
+### 2026-12-12　E4 DAPO 与 DAPO-KL 修复版训练及验证验收
+
+- **执行状态**　北京时间 11:37:10 至 21:04:34，两组均正常退出，队列事件为 `queue_completed`，总历时 9 小时 27 分 24 秒。每组 925 轮，3,700 道唯一训练题的顺序与旧版一致，29,600 条生成。输入指纹与各自旧版的差异为 `grpo_training`。逐轮复核优化步、过滤成本，损失和梯度均为有限值。
+- **DAPO**　[训练 sb1v273x](reports/notes/sb1v273x.yaml) 位于 `outputs/dapo/dapo-train-2u63xqr0`，1,082 步、7,024,216 token（含过滤 2,715,361）、3.92 h。末步 [验证 3d2iojeb](reports/notes/3d2iojeb.yaml) 从旧版的 333 题变为 336 题（65↑/62↓，p=0.859），平均长度 260.0 → 212.5 token。
+- **DAPO-KL**　[训练 mcs3k0e5](reports/notes/mcs3k0e5.yaml) 位于 `outputs/dapo_kl/dapo_kl-train-f2nef2_z`，1,182 步、7,975,366 token（含过滤 2,743,125）、4.65 h。末步 [验证 3jzqji2z](reports/notes/3jzqji2z.yaml) 从旧版的 350 题变为 353 题（46↑/43↓，p=0.832），平均长度 269.7 → 247.4 token。
+- **同题比较**　KL 组较无 KL 组多保留 11 道 Initial 已答对的题，多解出 6 道 Initial 原答错的题，合计净增 17 题（61↑/44↓，p=0.118）。较 PPO 多 1 题（44↑/43↓，p=1.000）。均为 seed 42，使用精确双侧 McNemar，p 值未校正。KL 组多生成 951,150 token，训练多用 43.4 分钟。
+- **验收**　核验每组 7 个 checkpoint 的 SHA-256、Initial 血统、末步与验证回执关联、同题同协议、摘要与逐题文件哈希。Forge 项目为 PRIVATE，四条记录均为 finished，阶段笔记已写入并回读。DAPO 的云端横轴按采样轮解释。DAPO-KL 云端 925/925 个优化步累计值与本地逐行一致。
+- **产物与边界**　[学习笔记](reports/notes/learning_notes.md) 已更新对照表、Mermaid、成本与显存、代码复盘和面试问答。运行 `uv run --locked python scripts/make_report.py` 导出 13 条验证记录和 8 张图。历史 22 条 E6 终评均属于原三基准矩阵。当前验收条件已满足，跨种子与新 checkpoint 的终评留作后续独立决定。
+- **回归检查**　Ruff 检查与 92 个文件的格式通过，CPU 测试 481 通过、5 项 GPU 集成测试按约定跳过。验证登记摘要共 15 行（13 次贪心、2 次采样），新增图例用 v2 区分快照修复版。已按渲染边界检查横轴标签，校验新增文档链接和总览表中的计数、均长及准确率。

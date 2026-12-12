@@ -1,0 +1,21 @@
+stage: E4
+algorithm: DAPO
+job_type: train
+run_id: sb1v273x
+evaluation_run_id: 3d2iojeb
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 从共同 Initial 重跑 DAPO，核对入队前保存逐 token 旧策略概率后的训练行为与成本。
+observations:
+  - seed 42，kl_beta=0，925 轮 × 4 题 × 8 条。29600 条在线生成共 7024216 token，含 1538 个被过滤组的 2715361 token。2162 个混合组组成 541 批，共 1082 个优化步。
+  - 生成、旧策略前向、更新耗时分别为 9126.1、431.9、4231.4 秒。训练总耗时 14127.1 秒（3.92 小时），峰值 allocated / reserved 为 9.90 / 10.65 GiB。7 个 checkpoint 校验通过，非有限 loss 和梯度事件均为 0。
+  - 全程采样正确率 61.68%，末 175 轮 65.64%。固定验证探针的 4000 token 熵从 0.3766 降到 0.1411。最终 500 题贪心准确率为 67.2%。
+  - 根据逐轮混合组数回放，489 组跨过更新才出队。357 个仅缓冲且有混合组的轮次均记录了旧策略前向耗时。
+hypotheses_pending_verification:
+  - 单次重跑观察到回答缩短与采样耗时下降，需多种子核对稳定性。
+limitations:
+  - 本次 Forge 实时曲线的 train/optimizer_step 记录采样轮号。第 7 轮真实累计优化 10 步。逐轮步数见归档 metrics.jsonl，最终总数见 training.json 与 Forge 的 train/optimizer_steps_completed。
+  - 逐 token 分母一致性由 CPU 回归验证，正式运行日志可核验调度与成本。
+next_actions:
+  - 使用同批验证题与修复版 DAPO-KL 做配对复核，见 3jzqji2z。
+owner_causal_conclusions: []

@@ -1,0 +1,21 @@
+stage: E4
+algorithm: DAPO-KL
+job_type: eval
+run_id: 3jzqji2z
+source_training_run_id: mcs3k0e5
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 在同一 Val-500 上检验快照修复后 kl_beta=0.01 与 0.0 的配对差异。
+observations:
+  - seed 42，第 1182 个优化步得到 353/500（70.6%），95% Wilson 区间 66.46%–74.42%。相对 Initial 78 题转对、34 题转错，净增 8.8 个百分点，精确双侧 McNemar p=0.0000391。
+  - 对修复版 DAPO，61 题转对、44 题转错，净增 17 题（+3.4 个百分点，p=0.118）。Initial 原答对的 309 题净多保留 11 题，原答错的 191 题净多答对 6 题。
+  - Easy、Medium、Hard 分别答对 120/122、143/157、90/221 题，相对修复版 DAPO 分别净增 6、7、4 题。对 PPO 44 题转对、43 题转错（+0.2 个百分点，p=1.000）。
+  - 对旧版 zz3jd9o8，46 题转对、43 题转错（+0.6 个百分点，p=0.832）。均长从 269.7 降到 247.4 token，截断从 15 题降到 4 题。格式失败 0，解析失败 2。
+  - 验证生成 123718 token，评测总耗时 1670.2 秒，独立评测参考 loss 为 0.7922。
+hypotheses_pending_verification:
+  - 轻量 KL 可能有助于保留起点已答对的题目，值得用多种子核对。
+limitations:
+  - 单个训练种子，所有 p 值均未校正多重比较。与 DAPO、PPO 直接比较的差异均未达到 0.05 显著性阈值。历史 E6 测试结果对应旧版 checkpoint。
+next_actions:
+  - 在相同采样条数下用其他训练种子复核净保留量和实际 token 成本。
+owner_causal_conclusions: []

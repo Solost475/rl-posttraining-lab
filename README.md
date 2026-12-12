@@ -1,14 +1,25 @@
 # rl-posttraining-lab
 
-在单张 **NVIDIA RTX 5070 Ti（16GB，Blackwell `sm_120`）** 上，以同一个指令微调基模 **`Qwen2.5-0.5B-Instruct`**（记作 `Initial`，固定 commit `7ae55760`）为起点，用**严格等生成预算（~`8.5M` token）**与**原生 PyTorch 白盒实现**，系统对比 **11 组数学推理后训练模型（10 组主线 + `DAPO-KL` 单变量消融）**，并在 **`GSM8K Val-500`**、封存 **`GSM8K test`（1,319 题）** 与跨域 **`MATH-500`（500 题）** 上实现 **11×3 全矩阵齐平评测**（`--final` 22/22 同步私有 Forge）。
+在单张 **NVIDIA RTX 5070 Ti（16GB）** 上，从同一个 **Qwen2.5-0.5B-Instruct**（Initial，固定 commit `7ae55760`）出发，用原生 PyTorch 比较数学推理后训练方法。11 组原始模型完成了 GSM8K 验证集、官方测试集和 MATH-500 三基准评测。2026-12-12 又完成了 DAPO 与 DAPO-KL 的旧策略快照修复重跑，新增两组验证集记录。在线 RL 各生成 29,600 条回答，实际 token 数和训练时间按运行记录。
 
 > **协作与透明度说明**：本项目采用 **AI 白盒实现 + 带读模式**（见 [AGENTS.md](AGENTS.md)）——基础设施与核心算法均以高可读、带中文注释的原生 PyTorch 编写（不依赖黑盒 Trainer 调包），配有 **481 条离线测试**；研究问题设计、公平预算对齐、验证器人工核对与实验决策由项目负责人主导。所有结果均来自本地不可变 JSON/JSONL，并同步至私有 Forge（W&B 协议）项目。
 
 ---
 
-## 核心结果总览（三基准成绩单）
+## DAPO 旧策略快照修复后的验证结果
 
-> **DAPO 版本说明**　表中 DAPO 与 DAPO-KL 的成绩、耗时均来自 2026-12-12 修复前的训练。旧版动态凑批在出队时重算旧策略概率，部分样本在等待期间跨过参数更新。修复版已通过 CPU 跨批回归，正式成绩待测。[问题与验证记录](reports/notes/learning_notes.md)
+旧版在样本出队时重算旧策略概率，等待中的样本可能已跨过参数更新。修复版在入队前计算并保存生成策略的逐 token 对数概率。两组重跑均使用 seed 42、相同的 3,700 道训练题和 GSM8K Val-500 贪心协议。[回归与实验记录](reports/notes/learning_notes.md)
+
+| 方法 | 旧版 Val-500 | 修复版 Val-500 | 相对 Initial | 训练生成 token | 训练耗时 | 验证截断题数 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [DAPO](reports/runs/3d2iojeb.yaml) | 66.6% | 336/500（67.2%） | +5.4 pp | 7,024,216 | 3.92 h | 11 → 4 |
+| [DAPO-KL](reports/runs/3jzqji2z.yaml) | 70.0% | 353/500（70.6%） | +8.8 pp | 7,975,366 | 4.65 h | 15 → 4 |
+
+两种配置各比旧版多答对 3 题（精确双侧 McNemar `p=0.859`、`0.832`）。修复版 DAPO-KL 比 DAPO 净多答对 17 题（61↑、44↓，`p=0.118`），比 PPO 净多 1 题（44↑、43↓，`p=1.000`）。这两项直接比较的差异均未达到 0.05 显著性阈值。两组新 checkpoint 的覆盖范围为 Val-500。
+
+## 历史三基准成绩单
+
+> 以下排行、训练时间和测试集结论对应首次完成三基准评测的 11 组模型，其中 DAPO 与 DAPO-KL 均为旧版。
 
 - **平时验证集（`GSM8K Val-500`）**：`train` 固定留出 500 题，`bs=1` 贪心，`max_new_tokens=512`，全部调参与消融仅在此完成。
 - **同科封存盲测（`GSM8K test`, `--final`）**：官方 1,319 题（与训练/验证集精确及 5-gram `≥0.9` 重叠均为 **0/0**），`bs=32` 左填充贪心，512 tok。
@@ -60,7 +71,7 @@ flowchart LR
 
 ---
 
-## 核心发现（事实与待验证假设分离）
+## 历史三基准实验的观察与假设
 
 1. **外部短参考解 `SFT` 导致域内掉点与跨域双峰崩塌**：`Initial` 原有分步 CoT 约 290 tok，官方短解含 `<<算式=结果>>`（`SFT` 在 `GSM8K test` 上 `98.3%` 复刻该格式，仅得 `35.48%`）；迁移至 `MATH-500` 后仍有 `21.2%` 泄漏标注，非截断均长压扁至 `162 tok` 且截断率翻倍至 **`28.8%`（144/500）**，准确率暴跌 `−17.40 pp`。同分布纯正样本 `RSFT` 可修复格式冲突，但全程停留在 `Initial` 水平。
 2. **负样本在验证集有效，但在未见测试集上在线 RL 显著拉开与离线 DPO 的泛化差距**：同题同 `chosen` 对照（`RSFT-Matched 59.6%` vs `DPO 66.0%`, `+6.4 pp, p=0.0052`）证实负样本价值；但在 0/0 重叠的 **`GSM8K test`** 上，`DPO` 遭遇全榜最大掉幅（`−16.19 pp`），仅领先 `Initial` `+1.21 pp (p=0.370)`，而 **6 种等预算在线 RL 全部显著领先 `Initial`（`+3.56 ~ +6.44 pp, p < 0.006`），其中 5/6 统计显著击败 DPO**（`p ≤ 0.017`）。
@@ -103,7 +114,7 @@ rl-posttraining-lab/
 ├── scripts/                 # 薄封装 CLI 入口（下载、训练、评测、报表出图、Forge 同步、冒烟）
 ├── tests/                   # 481 条离线 CPU 测试 + 5 个 --run-gpu 可选 GPU 集成测试
 └── reports/
-    ├── runs/                # 11 条冻结 Val-500 注册 YAML（10 主线 + DAPO-KL）
+    ├── runs/                # 13 条 Val-500 登记（原 11 组 + 2 组快照修复重跑）
     ├── sampling_runs/       # Initial & GRPO Pass@k 采样评测注册 YAML
     ├── final_runs/          # 22 条 E6 --final 盲测注册 YAML (11 gsm8k_test + 11 math500_test)
     └── notes/               # 阶段笔记 YAML 与核心学习/面试手册 learning_notes.md
@@ -130,7 +141,7 @@ uv run --locked python scripts/make_report.py --registry-only
 uv run --locked python scripts/make_final_report.py --registry-only
 ```
 
-`outputs/reports/validation_registry.csv` 包含 11 次贪心与 2 次采样评测，`final_registry.csv` 包含 22 次终评。两张表按原始比例列出准确率和 Pass@k。干净仓库缺少全部逐题文件时，默认也导出登记表。完整的哈希复核、配对统计和绘图需要本机原始记录。部分文件缺失时，可显式用 `--registry-only` 读取 YAML 摘要。
+`outputs/reports/validation_registry.csv` 包含 13 次贪心与 2 次采样评测，`final_registry.csv` 包含 22 次终评。两张表按原始比例列出准确率和 Pass@k。干净仓库缺少全部逐题文件时，默认也导出登记表。完整的哈希复核、配对统计和绘图需要本机原始记录。部分文件缺失时，可显式用 `--registry-only` 读取 YAML 摘要。
 
 ### 单卡实验
 

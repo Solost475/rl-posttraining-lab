@@ -1,0 +1,20 @@
+stage: E4
+algorithm: DAPO-KL
+job_type: train
+run_id: mcs3k0e5
+evaluation_run_id: 3jzqji2z
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: 使用修复后的旧策略快照，固定训练题顺序和采样条数，复核轻量 KL 对训练和验证的影响。
+observations:
+  - seed 42，kl_beta=0.01，925 轮 × 4 题 × 8 条。29600 条在线生成共 7975366 token，含 1337 个被过滤组的 2743125 token。2363 个混合组组成 591 批，共 1182 个优化步。
+  - 生成、旧策略前向、参考策略前向、更新耗时分别为 10357.5、477.8、796.7、4724.7 秒。训练总耗时 16733.7 秒（4.65 小时），峰值 allocated / reserved 为 9.89 / 10.66 GiB。7 个 checkpoint 校验通过，非有限 loss 和梯度事件均为 0。
+  - 全程采样正确率 58.72%，末 175 轮 62.59%。固定验证探针的 4000 token 熵从 0.3766 降到 0.2508。末段有更新的轮次中平均 k3 KL 为 0.0685。最终 500 题贪心准确率为 70.6%。
+  - 根据逐轮混合组数回放，589 组跨过更新才出队。311 个仅缓冲且有混合组的轮次均记录了旧策略前向耗时。Forge 的 925 个采样轮与本地累计优化步逐行一致。
+hypotheses_pending_verification:
+  - KL 组保留了更高的固定验证探针熵，是否与更少的对转错有关仍待验证。
+limitations:
+  - 两组采样条数相同。KL 组多生成 951150 token，多更新 100 步，训练多耗时 43.4 分钟。单种子无法区分训练方差与稳定的 KL 效应。
+next_actions:
+  - 使用同批验证题与修复版 DAPO 做配对复核，见 3jzqji2z。
+owner_causal_conclusions: []
