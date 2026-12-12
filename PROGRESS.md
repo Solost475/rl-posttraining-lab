@@ -28,7 +28,7 @@
 
 ## 当前任务与阶段
 
-两项 P0 已通过 CPU 验收。DAPO / DAPO-KL 旧策略快照回归、干净仓库离线复现和 GitHub Actions 首次运行均通过。修复后的 GPU 训练及评测尚待实测。
+两项 P0 已通过 CPU 验收。修复后的 [DAPO 正式训练](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/sb1v273x) 已于 2026-12-12 11:37（北京时间）启动。DAPO-KL 已在同一张卡上排队，等待 DAPO 训练与 Val-500 验证成功。两组新成绩待验收。
 
 **历史实验进度**　11 组模型已完成 `GSM8K Val-500` 和 22 次 `--final` 终评，另有 2 组 `Pass@k`。现有得分对应原训练实现与单一训练种子。DAPO-KL 的 MATH-500 得分为 181/500（36.20%），相对 Initial 的未校正配对检验为 `p=0.00955`，直接对比 DAPO 为 `p=0.149`。KL 的效果和动态凑批修复对得分的影响均待复核。
 
@@ -915,3 +915,10 @@ GPU 检查实际使用：
 - [GitHub Actions](.github/workflows/ci.yml) 对主分支推送及拉取请求运行 `bash scripts/run_ci.sh`，使用只读仓库权限、固定版本的 checkout 和 uv。`actionlint 1.7.12` 校验通过。核心计划的 14 次调用均通过对应 CLI 的参数解析及配置路径检查。
 - GitHub 已接收 `cabcf66` 与 `6d552fb`。首次推送工作流时 WSL 端 GitHub CLI 缺少 `workflow` 权限。仓库所有者在 Windows 端完成授权后，使用同一账号的 Windows GitHub CLI 凭据助手单次推送 `0ef09e0` 成功。
 - [CPU checks 首次运行](https://github.com/Solost475/rl-posttraining-lab/actions/runs/48925440305) 成功。Ubuntu 24.04 的 `offline` 作业耗时 1 分 34 秒，Ruff 和 92 个文件的格式检查通过，pytest 为 481 passed、5 个 GPU 集成测试跳过。登记表导出 13 行验证及采样结果和 22 行终评结果，核心命令预览成功。P0 持续集成验收完成，后续由推送与拉取请求自动触发。
+
+### 2026-12-12　启动修复后的 E4 DAPO 与 DAPO-KL 正式队列
+
+- **范围与预检**　使用 `8be0b26` 的 [训练入口](scripts/train_grpo.py)、[DAPO 配置](configs/dapo_gsm8k_seed42.yaml) 和 [DAPO-KL 配置](configs/dapo_kl_gsm8k_seed42.yaml)。两次 CPU 预检均通过，各自相对历史训练的输入指纹仅 `grpo_training` 变化。共同 Initial 为 `7ae55760`，训练 6,973 题与验证 500 题的 SHA-256 已核对。两组 seed 均为 42，各采样 925 轮 × 4 题 × 8 条，含过滤组各 29,600 条。已核实 Forge 项目为 PRIVATE。
+- **运行状态**　独立 tmux 会话 `dapo-fix-20261212` 串行运行两组，每组使用独立输出及日志，队列事件写入 `outputs/dapo-fix-20261212-hkr5x147/queue.jsonl`。第一组 DAPO（`kl_beta=0`）为 `outputs/dapo/dapo-train-2u63xqr0`，Forge `sb1v273x` 已确认 running。初始 500 题参考 loss 为 0.708779，与历史起点一致。
+- **启动检查**　11:39 已完成 4 轮，6 次优化器更新，生成 128 条共 40,011 token，含零方差组 8,909 token。已核对前 16 道训练题的顺序和累计成本。第 2 轮只缓冲 3 组并已计入 old 前向耗时，第 3 轮再加入 2 组并更新，第 4 轮使用跨更新的余组。损失和梯度非有限事件均为 0。以上仅为启动快照。
+- **下一步**　DAPO 完成后自动评测完整 Val-500，核对训练状态、生成条数及验证登记后再启动 DAPO-KL（`kl_beta=0.01`）。队列遇错停止，保留已消耗成本。验收时核对两份训练摘要、checkpoint、验证回执、协议和逐题文件哈希、私有 Forge 同步情况，按版本补记学习笔记。此次范围为训练和验证集评测。
