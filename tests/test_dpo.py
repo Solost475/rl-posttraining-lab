@@ -304,6 +304,36 @@ def test_dpo_pairs_match_rsft_matched_chosen_exactly(
     assert dpo_prov["mean_length_diff_chosen_minus_rejected"] < 0
 
 
+def test_numeric_reward_pairs_only_replace_invalid_negatives(
+    sft_bundle: dict[str, Path],
+    pool_loaders: tuple[Mock, Mock],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pool_summary = _build_test_pool(sft_bundle, pool_loaders, monkeypatch)
+    manifest, rows = load_training_split(sft_bundle["manifest"])
+
+    def selected(numeric: bool) -> list[dpo_data.DPOPair]:
+        pairs, _, _ = dpo_data.select_and_encode_dpo_pairs(
+            pool_summary,
+            rows,
+            _distinct_dpo_tokenizer(),
+            expected_train_sha256=manifest["splits"]["train"]["sha256"],
+            expected_initial_revision="b" * 40,
+            prompt_template="{question}\nUse \\boxed{}.",
+            max_sequence_length=64,
+            selection_seed=2,
+            prefer_numeric_errors=numeric,
+        )
+        return pairs
+
+    mixed = selected(False)
+    numeric = selected(True)
+    assert mixed[0].rejected_outcome == "format_failure"
+    assert numeric[0].rejected_outcome == "incorrect"
+    assert numeric[0].chosen_input_ids == mixed[0].chosen_input_ids
+    assert numeric[1:] == mixed[1:]
+
+
 def test_dpo_cpu_end_to_end_training_starts_at_ln2_improves_margin_and_saves_checkpoint(
     sft_bundle: dict[str, Path],
     pool_loaders: tuple[Mock, Mock],

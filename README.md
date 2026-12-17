@@ -2,9 +2,22 @@
 
 在单张 **NVIDIA RTX 5070 Ti（16GB）** 上，从同一个 **Qwen2.5-0.5B-Instruct**（Initial，固定 commit `7ae55760`）出发，用原生 PyTorch 比较数学推理后训练方法。11 组原始模型完成了 GSM8K 验证集、官方测试集和 MATH-500 三基准评测。2026-12-12 完成了 DAPO 与 DAPO-KL 的旧策略快照修复重跑（`DAPO v2` / `DAPO-KL v2`）及验证集复核，2026-12-17 补齐了两组修复版的 E6 `--final` 双盲评测（共 13 组 Val-500 + 26 次 `--final` 终评，全部协议指纹一致）。在线 RL 各生成 29,600 条回答，实际 token 数和训练时间按运行记录。
 
-> **协作与透明度说明**：本项目采用 **AI 白盒实现 + 带读模式**（见 [AGENTS.md](AGENTS.md)）——基础设施与核心算法均以高可读、带中文注释的原生 PyTorch 编写（不依赖黑盒 Trainer 调包），配有 **481 条离线测试**；研究问题设计、公平预算对齐、验证器人工核对与实验决策由项目负责人主导。所有结果均来自本地不可变 JSON/JSONL，并同步至私有 Forge（W&B 协议）项目。
+> **协作与透明度说明**：本项目采用 **AI 白盒实现 + 带读模式**（见 [AGENTS.md](AGENTS.md)）——E0–E6 核心算法由 AI 助手以带中文注释的原生 PyTorch 编写，E7 使用 TRL RewardTrainer，配有离线测试与显式 GPU 集成检查；研究问题设计、公平预算对齐、验证器人工核对与实验决策由项目负责人主导。所有结果均来自本地不可变 JSON/JSONL，并同步至私有 Forge（W&B 协议）项目。
 
 ---
+
+## E7　奖励模型能否选出正确答案？
+
+从同一 Initial 分别训练两个 TRL RewardTrainer 标量奖励模型。固定 3,697 道训练题及正例，第一组使用 DPO 原配对，第二组将其中 390 条格式异常、无法解析或截断的负例换成同题数值错解。两次训练各 463 步，峰值显存约 8.72 GiB。验证时只向打分器提供题目和候选回答。[完整数据、成本及配对检验](reports/notes/e7_reward_reranking.yaml)
+
+| 生成模型 | 每题候选数 | 随机选择期望 | 数值投票 | DPO 隐式奖励 | 原配对 RM | 数值错解优先 RM | Pass@N |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Initial | 4 | 41.18% | 56.93% | 51.55% | 61.24% | 60.11% | 70.90% |
+| Initial | 8 | 41.18% | 66.20% | 51.80% | 66.40% | 63.60% | 81.40% |
+| GRPO | 4 | 61.10% | 71.36% | 62.76% | 72.33% | 71.13% | 82.30% |
+| GRPO | 8 | 61.10% | 76.80% | 63.20% | 73.80% | 71.60% | 88.20% |
+
+复用冻结 Val-500 的两份 500×8 候选，对每题穷举所有 N 子集后取均值。GRPO 八选一中原配对 RM 选回投票答错的 28 题，同时错失 43 题，净少 15 题（双侧 McNemar p=0.0959）。Pass@N 衡量覆盖率，只有评分阶段使用标准答案。[实验解读与全部 N](reports/notes/learning_notes.md)
 
 ## DAPO 旧策略快照修复后的三基准验证结果（v2）
 
@@ -113,7 +126,7 @@ rl-posttraining-lab/
 │   ├── eval/                # gsm8k.py (Val 贪心)、sampling.py & pass_at_k.py、final_test.py (--final)
 │   └── monitor/             # forge.py、experiments.py、plots.py、final_plots.py、case_review.py
 ├── scripts/                 # 薄封装 CLI 入口（下载、训练、评测、报表出图、Forge 同步、冒烟）
-├── tests/                   # 481 条离线 CPU 测试 + 5 个 --run-gpu 可选 GPU 集成测试
+├── tests/                   # 离线 CPU 测试 + 5 个 --run-gpu 可选 GPU 集成测试
 └── reports/
     ├── runs/                # 13 条 Val-500 登记（原 11 组 + 2 组快照修复重跑）
     ├── sampling_runs/       # Initial & GRPO Pass@k 采样评测注册 YAML
@@ -135,7 +148,7 @@ Linux x86-64 和 Python 3.12。首次安装会下载锁定依赖，包含 CUDA �
 bash scripts/run_ci.sh
 ```
 
-该入口执行 `uv sync --locked --dev`，随后离线运行 Ruff、pytest（481 passed，5 个 GPU 集成测试跳过）、历史成绩导出和核心命令预览。单独查看已登记的历史成绩可运行以下命令。
+该入口执行 `uv sync --locked --dev`，随后离线运行 Ruff、pytest（默认跳过 5 个 GPU 集成测试）、历史成绩导出和核心命令预览。单独查看已登记的历史成绩可运行以下命令。
 
 ```bash
 uv run --locked python scripts/make_report.py --registry-only
@@ -191,6 +204,16 @@ uv run python scripts/make_final_report.py          # 加 --sync-forge 可补传
 *(如在非交互式后台长跑训练/评测，建议导出 `TQDM_DISABLE=1 HF_HUB_DISABLE_PROGRESS_BARS=1` 以防 PTY 断开触发 `Errno 5`；使用 Forge 跟踪前需先通过 `wandb login --host https://api.forge.coreweave.com` 或 `WANDB_API_KEY` 登录，切勿将密钥写入仓库文件。)*
 
 ---
+
+### 复现 E7
+
+先用 `uv sync --locked --dev` 安装包含 TRL 的环境。训练需要已完成的共享池。排序还需要 DPO checkpoint 和两份采样记录的本地原始文件，登记 ID 在 [排序配置](configs/rerank_gsm8k_seed42.yaml) 中。将两个训练命令分别打印的目录填入 `MIXED_RUN`、`NUMERIC_RUN`。独立复现可为每条命令追加 `--no-track`。
+
+```bash
+uv run --locked python scripts/train_reward.py --variant mixed --pool-summary "${POOL_SUMMARY:?}"
+uv run --locked python scripts/train_reward.py --variant numeric --pool-summary "${POOL_SUMMARY:?}"
+uv run --locked python scripts/evaluate_reranking.py --mixed-run "${MIXED_RUN:?}" --numeric-run "${NUMERIC_RUN:?}"
+```
 
 ## 已知局限与后续可选扩展
 

@@ -1,0 +1,266 @@
+stage: E7
+date: '2026-12-18'
+algorithm: TRL RewardTrainer + Best-of-N
+training_seed: 42
+evaluation_seed: 42
+analysis_author: assistant
+objective: 在固定 Val-500 候选上检验奖励模型能否选对答案，对比投票、DPO 隐式奖励和随机选择。
+training:
+  mixed:
+    run_id: 5cmb4qia
+    summary:
+      path: outputs/e7/rm-mixed-8c9m5ant/training.json
+      sha256: 5436d9bbd83d2635f2aaf95039e12327c81033badc3be1dd2e6c4a302a45c1c3
+    metrics:
+      path: outputs/e7/rm-mixed-8c9m5ant/metrics.jsonl
+      sha256: 54665ad5c3a8d63c3f85cdf1b91013353105fc255f19289ee0d3164a5ac4d58c
+    pairs:
+      path: outputs/e7/rm-mixed-8c9m5ant/pairs.jsonl
+      sha256: 30189b4f3d431fd438a0e9fa62f38b2666f3063413b80fb7dd48cdf4032f8102
+    checkpoint_sha256: f1b3caf84dceb35ae843a38523b4e8093090528d9ed8a6fc915b699a3f6af60c
+    pair_count: 3697
+    rejected:
+      format_failure: 734
+      incorrect: 2666
+      truncated: 237
+      parse_failure: 60
+    optimizer_steps: 463
+    train_loss: 0.4412445711297814
+    input_tokens: 2997326
+    seconds: 274.44688725000015
+    peak_allocated_bytes: 9364409856
+    peak_reserved_bytes: 9714008064
+    loss_by_100_steps:
+    - 0.570567
+    - 0.446343
+    - 0.383258
+    - 0.399184
+    - 0.386683
+  numeric:
+    run_id: 9y9azewo
+    summary:
+      path: outputs/e7/rm-numeric-h7xqj08x/training.json
+      sha256: cb8d15292f819ea0bbdea01962fb355e7e3a61ab3bf141d234e7dd5f8f18b586
+    metrics:
+      path: outputs/e7/rm-numeric-h7xqj08x/metrics.jsonl
+      sha256: 3226093db52716b59ad7dba9794ab8f3c42794c36cf3efc043d783b01bba4af4
+    pairs:
+      path: outputs/e7/rm-numeric-h7xqj08x/pairs.jsonl
+      sha256: 1eb38cb67a09620a1b41dc03d38a7ffd91ad759bb3e6d04cbf2856a0179e14f2
+    checkpoint_sha256: 51c06a66b082350d24625a816e0c074876a26b2aabbd976dce92ab98b69836cb
+    pair_count: 3697
+    rejected:
+      format_failure: 492
+      incorrect: 3056
+      truncated: 114
+      parse_failure: 35
+    optimizer_steps: 463
+    train_loss: 0.49530237787614373
+    input_tokens: 2986255
+    seconds: 270.6529825910002
+    peak_allocated_bytes: 9364409856
+    peak_reserved_bytes: 9714008064
+    loss_by_100_steps:
+    - 0.61787
+    - 0.499039
+    - 0.446439
+    - 0.44775
+    - 0.44786
+evaluation:
+  run_id: p9nijbxy
+  summary:
+    path: outputs/e7/rerank-0hywkfnd/summary.json
+    sha256: 36c26c62b04597c11b80181ee835e381ee9741bbe504052a5522430906d5586f
+  sources:
+    Initial:
+      id: import-af1798897ce6d95f
+      sha256: adc8d337658f351c3109039da92481ae6778da6e8f73f4282b5f93a3a3718855
+      protocol: 4da38aa6668e4be1ad8b33f0384c03f72fd0a8c69516463aeff529be625ff670
+      reused_tokens: 1255675
+      reused_seconds: 658.7698470969995
+    GRPO:
+      id: v3iwjzhk
+      sha256: 205ef0a91bf2e995a10166ce313c9d7df4d18cac6f6f72f0ddf9dc30276af91a
+      protocol: 4da38aa6668e4be1ad8b33f0384c03f72fd0a8c69516463aeff529be625ff670
+      reused_tokens: 1184002
+      reused_seconds: 607.1749902510343
+  settings: 同题穷举 C(8,N) 个子集，平票及同分优先原采样顺序。vote 与后缀 _valid 排除截断和格式或解析失败，无有效候选计错。random 是期望，pass 是覆盖率。
+  elapsed_seconds: 278.4193027420001
+  generated_tokens: 0
+  scoring_costs:
+    Initial/Initial:
+      seconds: 44.26032336399976
+      input_tokens: 1667315
+      peak_allocated_bytes: 6271311872
+      peak_reserved_bytes: 7453278208
+    Initial/DPO:
+      seconds: 44.97370885500004
+      input_tokens: 1667315
+      peak_allocated_bytes: 6271311872
+      peak_reserved_bytes: 7453278208
+    Initial/mixed:
+      seconds: 24.447809022
+      input_tokens: 1667315
+      peak_allocated_bytes: 2506938368
+      peak_reserved_bytes: 2629828608
+    Initial/numeric:
+      seconds: 24.43871042899991
+      input_tokens: 1667315
+      peak_allocated_bytes: 2506938368
+      peak_reserved_bytes: 2629828608
+    GRPO/Initial:
+      seconds: 42.634878850000405
+      input_tokens: 1595554
+      peak_allocated_bytes: 6271311872
+      peak_reserved_bytes: 7453278208
+    GRPO/DPO:
+      seconds: 42.49336163099997
+      input_tokens: 1595554
+      peak_allocated_bytes: 6271311872
+      peak_reserved_bytes: 7453278208
+    GRPO/mixed:
+      seconds: 23.209974021000107
+      input_tokens: 1595554
+      peak_allocated_bytes: 2506938368
+      peak_reserved_bytes: 2629828608
+    GRPO/numeric:
+      seconds: 23.243715983999664
+      input_tokens: 1595554
+      peak_allocated_bytes: 2506938368
+      peak_reserved_bytes: 2629828608
+  Initial:
+    detail:
+      path: outputs/e7/rerank-0hywkfnd/Initial.jsonl
+      sha256: 52b512b3a0d402b952374d4b42b384d198c7b340d5a576c0d9fc276fd13c5ac1
+    scores:
+      '1':
+        random: 0.41175
+        pass: 0.41175
+        vote: 0.41175
+        dpo: 0.41175
+        dpo_valid: 0.41175
+        mixed: 0.41175
+        mixed_valid: 0.41175
+        numeric: 0.41175
+        numeric_valid: 0.41175
+      '2':
+        random: 0.41175
+        pass: 0.5727857142857143
+        vote: 0.4662142857142857
+        dpo: 0.4855
+        dpo_valid: 0.49514285714285716
+        mixed: 0.5322857142857143
+        mixed_valid: 0.5331428571428571
+        numeric: 0.5278571428571429
+        numeric_valid: 0.5287142857142857
+      '4':
+        random: 0.41175
+        pass: 0.7089714285714286
+        vote: 0.5693428571428572
+        dpo: 0.5154571428571428
+        dpo_valid: 0.5334571428571429
+        mixed: 0.6124
+        mixed_valid: 0.6136857142857143
+        numeric: 0.6010857142857143
+        numeric_valid: 0.6022571428571428
+      '8':
+        random: 0.41175
+        pass: 0.814
+        vote: 0.662
+        dpo: 0.518
+        dpo_valid: 0.538
+        mixed: 0.664
+        mixed_valid: 0.664
+        numeric: 0.636
+        numeric_valid: 0.636
+    paired_at_8:
+      mixed_vs_vote:
+        improved: 33
+        regressed: 32
+        mcnemar_p: 1.0
+      numeric_vs_vote:
+        improved: 32
+        regressed: 45
+        mcnemar_p: 0.17106097355391311
+      numeric_vs_mixed:
+        improved: 10
+        regressed: 24
+        mcnemar_p: 0.024306510109454584
+      dpo_vs_vote:
+        improved: 11
+        regressed: 83
+        mcnemar_p: 8.004192428935874e-15
+  GRPO:
+    detail:
+      path: outputs/e7/rerank-0hywkfnd/GRPO.jsonl
+      sha256: 0a13ee503c77ae63b9847b31d48fa19d44b53b0f7e1b193cab64abf64cbf929f
+    scores:
+      '1':
+        random: 0.611
+        pass: 0.611
+        vote: 0.611
+        dpo: 0.611
+        dpo_valid: 0.611
+        mixed: 0.611
+        mixed_valid: 0.611
+        numeric: 0.611
+        numeric_valid: 0.611
+      '2':
+        random: 0.611
+        pass: 0.7356428571428572
+        vote: 0.6241428571428571
+        dpo: 0.6222857142857143
+        dpo_valid: 0.634
+        mixed: 0.6843571428571429
+        mixed_valid: 0.6845714285714286
+        numeric: 0.6795
+        numeric_valid: 0.6798571428571428
+      '4':
+        random: 0.611
+        pass: 0.8230285714285714
+        vote: 0.7135714285714285
+        dpo: 0.6275714285714286
+        dpo_valid: 0.6430571428571429
+        mixed: 0.7232571428571428
+        mixed_valid: 0.7235142857142857
+        numeric: 0.7112571428571428
+        numeric_valid: 0.7115428571428571
+      '8':
+        random: 0.611
+        pass: 0.882
+        vote: 0.768
+        dpo: 0.632
+        dpo_valid: 0.64
+        mixed: 0.738
+        mixed_valid: 0.738
+        numeric: 0.716
+        numeric_valid: 0.716
+    paired_at_8:
+      mixed_vs_vote:
+        improved: 28
+        regressed: 43
+        mcnemar_p: 0.09592363141082257
+      numeric_vs_vote:
+        improved: 27
+        regressed: 53
+        mcnemar_p: 0.004868154149559353
+      numeric_vs_mixed:
+        improved: 14
+        regressed: 25
+        mcnemar_p: 0.10812902140605739
+      dpo_vs_vote:
+        improved: 15
+        regressed: 83
+        mcnemar_p: 1.3988186908803523e-12
+observations:
+- 两组训练复用同一份 8521186 token 离线池。3697 题的正例与 DPO 相同，numeric 在 390 题上将无效负例替换为可解析的数值错解。
+- N=4 时 mixed 比投票在 Initial 和 GRPO 候选上分别高 4.31 和 0.97 个百分点。N=8 时分别高 0.2 和低 3.0 个百分点。
+- GRPO 候选上，mixed 相对投票的选题翻转为 28↑/43↓，精确双侧 McNemar p=0.0959。numeric 与 mixed 对比为 14↑/25↓，p=0.108。
+- 首组训练完成后首次 Forge 汇总因缺失 cost_incomplete 失败，核验本地 463 步和输入 token 后向同一 run 补传并回读。两组逐步 loss 均与私有 Forge 一致。
+hypotheses_pending_verification:
+- 较大候选集可能放大打分偏差，需独立样本或更多种子复核。
+limitations:
+- 单种子，训练池来自 Initial T=0.8，评分候选为 Initial 或 GRPO T=1.0。仅使用已有验证候选，组内子集相互依赖。
+- 仅按最终答案正确性监督，奖励排序不能证明推理过程正确。p 值未做多重比较校正。
+next_actions: []
+owner_causal_conclusions: []

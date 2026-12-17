@@ -1,0 +1,8 @@
+sampling_config: eval_gsm8k_sampling.yaml
+sampling_runs:
+  Initial: import-af1798897ce6d95f
+  GRPO: v3iwjzhk
+dpo_validation_run: kwkfd54g
+dpo_config: dpo_gsm8k_seed42.yaml
+lm_batch_size: 4
+reward_batch_size: 16

@@ -8,7 +8,7 @@
 
 ## 1. 项目概述
 
-**一句话描述：** 在单张 RTX 5070 Ti（16GB）上，以 `Qwen2.5-0.5B-Instruct`（Initial）为共同起点，在 GSM8K（及后续扩展 MATH）上系统跑通并对比 **Initial 基线（贪心 + 采样 `Pass@k`）→ SFT → RSFT → DPO → RLOO / GRPO / DAPO → PPO** 后训练全链路；采用原生 PyTorch 白盒实现（AI 编写代码 + 逐行带读拆解，不依赖黑盒 Trainer 调包），深入剖析各方法的核心公式、采样与掩码细节、机制消融与训练监控，解释每一步为什么涨点或掉点。
+**一句话描述：** 在单张 RTX 5070 Ti（16GB）上，以 `Qwen2.5-0.5B-Instruct`（Initial）为共同起点，在 GSM8K（及后续扩展 MATH）上系统跑通并对比 **Initial 基线（贪心 + 采样 `Pass@k`）→ SFT → RSFT → DPO → RLOO / GRPO / DAPO → PPO** 后训练全链路；E0–E6 采用原生 PyTorch 白盒实现（AI 编写代码 + 逐行带读拆解），E7 扩展到 TRL RewardTrainer，深入剖析各方法的核心公式、采样与掩码细节、机制消融与训练监控，解释每一步为什么涨点或掉点。
 
 **最终成果：**
 
@@ -192,6 +192,7 @@
 | **E4-DAPO 原版与 KL 消融** | ✅ 已完成（等 29,600 生成预算双对照） | `DAPO`（`kl_beta=0`）+ 单变量消融 **`DAPO-KL`（仅改 `kl_beta=0.01`）**（Clip-Higher `[0.8, 1.28]` + `token_mean` + 动态过滤零方差组凑批，验证 H7） | **`DAPO` (`kl=0`)**：Val `66.6%` (`80↑/56↓`)、耗时 `4.41h (-24%)`、错解 `289.2 tok`，熵降 `-51.9%`；**`DAPO-KL` (`kl=0.01`)**：仅多 `16.2 min`（`4.68h, -19.2%`），**Val 冲上 `70.0%`（350/500，无 Critic 第 1，`+8.2 pp vs Init p=1.89e-4`）**，翻转收紧为 **`79↑/38↓`**（砍掉 18 题遗忘），`T=1.0` 创全榜最高 **`64.11%`** |
 | **E4-DAPO 旧策略快照修复复核（v2）** | ✅ 已完成（12-12 训练/Val + 12-17 `--final` 终评） | 入队前保存 CPU FP32 行为策略概率快照，seed=42、各 29,600 条生成，完成同协议指纹三基准评测 | **`DAPO v2`**（`3.92 h`）：Val `67.2%` / Test `52.54%`（截断 `11`） / MATH **`35.00%`**（L5 `14.9%`）；**`DAPO-KL v2`**（`4.65 h`）：Val **`70.6%`** / Test **`54.21%`**（vs Init `p=4.7e-5*`、vs DPO `p=6.9e-4*`） / MATH **`36.00%`**（`+5.00 pp vs Init, p=0.0144*`，截断 `54` 最低）；3/3 基准复现遗忘 `↓` 下降（救回 `54%–60%`） |
 | **E6 最终盲测与收尾** | ✅ 已完成（13×2 = 26/26 齐平） | 10 组主线（12-04）+ `DAPO-KL`（12-05）+ `DAPO v2` / `DAPO-KL v2`（12-17）在 **`GSM8K test`（1,319 题，0/0 重叠）** 与跨域 **`MATH-500`（500 题）** `--final` 终评 | `GSM8K test`: **GRPO `55.04%` / PPO `54.59%` / DAPO `54.44%` / DAPO-KL v2 `54.21%` / DAPO-KL `53.90%`** 统计打平领跑；`MATH-500`: **`DAPO-KL 36.20%` (`p=0.0095*`) ≈ `DAPO-KL v2 36.00%` (`p=0.0144*`) / `DAPO v2 35.00%` / `Dr.GRPO 34.80%`** 领跑；`n=13` `Val↔Test ρ=0.856`、`Test↔MATH ρ=0.731`、`Val↔MATH ρ=0.919`；累计 12 张 PNG |
+| **E7 奖励建模与候选排序** | ✅ 已完成 | TRL 1.20.0，3,697 对，固定正例替换 390 个负例。复用 Initial、GRPO 冻结验证候选 | N=8 时投票 66.2% / 76.8%，原配对 RM 66.4% / 73.8%，数值错解优先 RM 63.6% / 71.6%。[E7 记录](reports/notes/e7_reward_reranking.yaml) |
 
 ---
 
@@ -219,7 +220,7 @@ rl-posttraining-lab/
 │   ├── algos/     # sft、rsft、dpo、grpo（含 Dr.GRPO/RLOO/DAPO/DAPO-KL 开关）、ppo（ValueHead+GAE）
 │   ├── eval/      # gsm8k.py（Val 贪心）、sampling.py & pass_at_k.py、final_test.py（--final 盲测）
 │   └── monitor/   # Forge 云同步、周期监控、实验对比、plots/final_plots 出图与双栏案例复核
-├── tests/         # 481 条离线 CPU 单元测试与 5 个显式 --run-gpu 集成测试
+├── tests/         # 离线 CPU 单元测试与 5 个显式 --run-gpu 集成测试
 ├── scripts/       # 数据准备、采样池生成、各算法训练、贪心/采样/终评评测、云同步与报表生成
 └── reports/       # 版本化实验登记（runs / sampling_runs / final_runs）、阶段笔记与 learning_notes.md
 ```

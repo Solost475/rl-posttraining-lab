@@ -38,6 +38,7 @@ def select_and_encode_dpo_pairs(
     max_sequence_length: int,
     selection_seed: int,
     allow_provisional_pool: bool = False,
+    prefer_numeric_errors: bool = False,
 ) -> tuple[list[DPOPair], list[dict[str, Any]], dict[str, Any]]:
     """从共享离线采样池的 mixed 组中为每题构造 1 对 (chosen, rejected) 偏好样本。
 
@@ -144,6 +145,17 @@ def select_and_encode_dpo_pairs(
         rejected = random.Random(f"{selection_seed}:{qid}:rejected").choice(
             wrong_candidates
         )
+        # E7 对照只替换可替换的非数值负例，保留原有正例和已经选中的数值错解。
+        if prefer_numeric_errors and rejected["verification"]["outcome"] != "incorrect":
+            numeric_errors = [
+                sample
+                for sample in wrong_candidates
+                if sample["verification"]["outcome"] == "incorrect"
+            ]
+            if numeric_errors:
+                rejected = random.Random(f"{selection_seed}:{qid}:numeric").choice(
+                    numeric_errors
+                )
 
         messages = [
             {"role": "user", "content": render_prompt(prompt_template, row["question"])}

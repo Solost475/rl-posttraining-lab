@@ -25,7 +25,12 @@ SUPPORTED_CHECKPOINT_ALGORITHMS = frozenset(
 )
 
 
-def read_checkpoint(path: Path, initial_manifest: Path) -> dict[str, Any]:
+def read_checkpoint(
+    path: Path,
+    initial_manifest: Path,
+    *,
+    allowed_algorithms: frozenset[str] = SUPPORTED_CHECKPOINT_ALGORITHMS,
+) -> dict[str, Any]:
     path = path.expanduser().resolve()
     if path.is_dir():
         path = path / "checkpoint.json"
@@ -36,7 +41,7 @@ def read_checkpoint(path: Path, initial_manifest: Path) -> dict[str, Any]:
     # 顶层算法标签必须与 provenance 训练记录严格一致，防止篡改标签冒充其他方法。
     if (
         data.get("status") != "completed"
-        or algorithm not in SUPPORTED_CHECKPOINT_ALGORITHMS
+        or algorithm not in allowed_algorithms
         or algorithm != source.get("algorithm")
         or type(data.get("optimizer_step")) is not int
         or data["optimizer_step"] < 1

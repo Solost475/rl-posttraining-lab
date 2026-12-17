@@ -1,0 +1,15 @@
+# E7 标量结果奖励模型。两种采样策略都使用 DPO 原有训练题与 chosen。
+dpo_config: dpo_gsm8k_seed42.yaml
+training_seed: 42
+epochs: 1
+micro_batch_pairs: 4
+gradient_accumulation_steps: 2
+learning_rate: 0.000002
+head_learning_rate: 0.00005
+warmup_ratio: 0.05
+max_grad_norm: 1.0
+weight_decay: 0.01
+center_rewards_coefficient: 0.01
+variants:
+  mixed: false
+  numeric: true
