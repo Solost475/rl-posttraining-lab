@@ -298,6 +298,22 @@ def test_evaluate_final_benchmark_end_to_end_cpu(tmp_path: Path) -> None:
     assert summary["by_level"]["3"]["accuracy"] == 0.0
     assert (report_root / "final_runs" / "math500_test" / "initial.yaml").is_file()
 
+    # display_label 应写入独立注册文件，不覆盖已有同算法历史记录。
+    v2_summary = evaluate_final_benchmark(
+        cfg,
+        tmp_path / "out_v2",
+        allow_final=True,
+        display_label="Initial v2",
+        track=False,
+        project_root=tmp_path,
+        model_loader=lambda: ({}, object(), object()),
+        batch_generator=_fake_gen,
+    )
+    assert v2_summary["algorithm"] == "Initial"
+    assert v2_summary["display_label"] == "Initial v2"
+    assert (report_root / "final_runs" / "math500_test" / "initial.yaml").is_file()
+    assert (report_root / "final_runs" / "math500_test" / "initial_v2.yaml").is_file()
+
 
 def test_final_stats_and_plots(tmp_path: Path) -> None:
     assert math.isclose(mcnemar_exact_two_sided(10, 0), 2.0 / 1024.0, rel_tol=1e-9)

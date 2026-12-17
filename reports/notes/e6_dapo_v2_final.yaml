@@ -1,0 +1,51 @@
+stage: E6
+algorithm: DAPO / DAPO-KL (v2 snapshot-fixed)
+job_type: final_eval
+benchmarks:
+  - gsm8k_test
+  - math500_test
+date: 2026-12-17
+source_training_run_ids:
+  dapo_v2: sb1v273x
+  dapo_kl_v2: mcs3k0e5
+source_validation_run_ids:
+  dapo_v2: 3d2iojeb
+  dapo_kl_v2: 3jzqji2z
+forge_run_ids:
+  gsm8k_test_dapo_v2: final-102ef35fb760b1cf
+  gsm8k_test_dapo_kl_v2: final-3c266e0fc717b0d0
+  math500_test_dapo_v2: final-3ce86cad416b160a
+  math500_test_dapo_kl_v2: final-277a1c2dd945f0a4
+analysis_author: assistant
+interpretation_status: observations_and_testable_hypotheses_only
+objective: >-
+  在用户显式 --final 授权下，为 2026-12-12 完成旧策略入队快照修复（cabcf66）并重训的
+  DAPO v2（step-001082, Val-500 67.2%）与 DAPO-KL v2（step-001182, Val-500 70.6%）
+  补跑同协议 GSM8K test（1,319 题）与跨域 MATH-500（500 题）终评，保留原有历史
+  dapo.yaml / dapo_kl.yaml 不可变留档，直接检验“温和 KL 压低遗忘、DAPO-KL 领跑 MATH-500”
+  的结论在修复行为策略分母后是否稳健复现。
+chronology_note: >-
+  主线 10 组于 2026-12-04 首次 --final 解封（e6_final_eval.yaml）；历史 DAPO-KL 于
+  2026-12-05 追加首评（e6_dapo_kl_final.yaml）；本次为 2026-12-17 对 2026-12-12 快照修复版
+  checkpoint 的追加终评，以 display_label（DAPO v2 / DAPO-KL v2）独立登记，共享完全相同的
+  protocol_fingerprint，历史 22 条记录原样保留。
+observations:
+  - 协议指纹完全一致：gsm8k_test 为 8d3ba573f678ae52...（13/13 一致），math500_test 为 e0bb54ac72c7662d...（13/13 一致）；全部 26/26 条注册 YAML 均已同步私有 Forge。
+  - GSM8K test（1,319 题，bs=32，512 tok）：DAPO v2 达 693/1,319 = 52.54%（95% Wilson CI [49.84%, 55.22%]，Val→Test 落差 -14.66 pp；fmt_fail=0、parse_fail=2、truncated=11 [0.83%，全场最低]、mean=221.7 tok [P95 363.1；正解 197.8 / 错解 242.8]，耗时 292.4s / 292,393 tok）；DAPO-KL v2 达 715/1,319 = 54.21%（95% Wilson CI [51.51%, 56.88%]，Val→Test 落差 -16.39 pp；fmt_fail=0、parse_fail=8、truncated=28 [2.12%]、mean=257.0 tok [P95 427.2；正解 232.7 / 错解 274.3]，耗时 324.1s / 338,997 tok）。
+  - GSM8K test 精确双侧 McNemar（未作多重比较校正）：DAPO v2 vs Initial +3.94 pp（204↑/152↓, p=0.00679*）、vs DPO +2.73 pp（179↑/143↓, p=0.0510）、vs SFT +17.06 pp（p=2.41e-31*）、vs RSFT +2.88 pp（p=0.0366*）、vs RSFT-Matched +3.49 pp（p=0.0095*）、vs 旧版 DAPO -1.90 pp（151↑/176↓, p=0.184）、vs GRPO -2.50 pp（p=0.0721）、vs PPO -2.05 pp（p=0.136）；DAPO-KL v2 vs Initial +5.61 pp（199↑/125↓, p=4.66e-5*）、vs DPO +4.40 pp（171↑/113↓, p=6.92e-4*）、vs SFT +18.73 pp（p=6.27e-37*）、vs RSFT +4.55 pp（p=8.10e-4*）、vs RSFT-Matched +5.16 pp（p=1.48e-4*）、vs 旧版 DAPO-KL +0.30 pp（157↑/153↓, p=0.865）、vs GRPO -0.83 pp（p=0.570）、vs PPO -0.38 pp（p=0.817）；DAPO-KL v2 vs DAPO v2 +1.67 pp（166↑/144↓, p=0.233）。
+  - 跨域 MATH-500（500 题，bs=16，1,024 tok）：DAPO v2 达 175/500 = 35.00%（95% Wilson CI [30.95%, 39.28%]，全 13 组第 3；fmt_fail=0、parse_fail=0、truncated=54 [10.8%，并列全场最低]、mean=499.7 tok [正解 345.2 / 错解 495.0]，耗时 507.5s / 249,850 tok）；DAPO-KL v2 达 180/500 = 36.00%（95% Wilson CI [31.91%, 40.30%]，全 13 组第 2、仅差旧版 DAPO-KL 1 题；fmt_fail=0、parse_fail=0、truncated=54 [10.8%，并列全场最低]、mean=497.4 tok [全非 SFT 最短；正解 352.9 / 错解 488.2]，耗时 499.0s / 248,699 tok）。
+  - MATH-500 精确双侧 McNemar（未作多重比较校正）：DAPO-KL v2 vs Initial +5.00 pp（61↑/36↓, p=0.0144*，与旧版 DAPO-KL 36.20% p=0.00955* 成为全库唯二在 MATH-500 统计显著超越 Initial 的运行）、vs SFT +22.40 pp（p=4.22e-21*）、vs RSFT +5.20 pp（p=0.0138*）、vs RSFT-Matched +7.20 pp（p=6.06e-4*）、vs RLOO +4.40 pp（p=0.0298*）、vs DPO +3.60 pp（51↑/33↓, p=0.0630）、vs 旧版 DAPO-KL -0.20 pp（44↑/45↓, p=1.000）、vs GRPO +2.60 pp（p=0.198）、vs PPO +2.40 pp（p=0.281）；DAPO v2 vs Initial +4.00 pp（68↑/48↓, p=0.0773）、vs 旧版 DAPO +2.00 pp（58↑/48↓, p=0.382）、vs RSFT-Matched +6.20 pp（p=0.00239*）；DAPO-KL v2 vs DAPO v2 +1.00 pp（53↑/48↓, p=0.691）。
+  - MATH-500 难度与学科：DAPO v2 为 L1 74.4% / L2 53.3% / L3 41.0% / L4 25.0% / L5 14.9%（20/134，与 Dr.GRPO 并列全场 L5 第 1）；DAPO-KL v2 为 L1 76.7% / L2 53.3% / L3 44.8%（并列 #1）/ L4 28.1% / L5 11.9%；学科上 DAPO-KL v2 在 Algebra 达 62.9%（全场最高）、Counting & Probability 达 34.2%（全场最高）、Precalculus 达 21.4%（全场最高）。
+  - 修复版在全部 3/3 基准上再次一致复现“温和 KL 压低遗忘翻转（↓）”：对比 Initial，DAPO v2 (kl=0) → DAPO-KL v2 (kl=0.01) 的配对翻转为 Val-500 72↑/45↓ → 78↑/34↓（↓ 降 11 题，救回 27/45 = 60.0%）、GSM8K test 204↑/152↓ → 199↑/125↓（↓ 降 27 题，救回 86/152 = 56.6%）、MATH-500 68↑/48↓ → 61↑/36↓（↓ 降 12 题，救回 26/48 = 54.2%）。
+  - 全 13 组跨基准相关性：Val↔Test ρ=0.856 / r=0.956（去 SFT n=12: 0.816 / 0.890）；Test↔MATH-500 ρ=0.731 / r=0.956（去 SFT n=12: 0.657 / 0.745）；Val↔MATH-500 ρ=0.919 / r=0.939（去 SFT n=12: 0.897 / 0.864）。
+  - 本次 4 次追加成本：1,129,939 tok / 1,623.0s（27.1 min）；累计 26 条正式 E6 盲测总成本 8,140,293 tok / 11,302.7s（3.14h），含 12-04 中断重跑 0wnb7fcp（395,400 tok / 340.6s）共 8,535,693 tok / 11,643.3s（3.23h）。
+hypotheses_pending_verification:
+  - 修复队列 old_logprobs 快照后，DAPO-KL v2 在 GSM8K test（54.21% vs 53.90%）与 MATH-500（36.00% vs 36.20%）上均精准复现旧版表现，排除了“历史 DAPO-KL 跨域领跑是旧版行为策略分母隐式重算 bug 导致”的担忧；同时两条独立版本均观察到温和 kl_beta=0.01 将三基准遗忘翻转 ↓ 一致压低并救回 54%–68% 退步题，且进一步压紧了推理长度与截断率（MATH-500 截断降至 10.8%）。
+  - 无 KL 的 DAPO v2 修复行为策略分母后输出进一步压缩（GSM8K test 均长 268.8 → 221.7 tok，截断 27 → 11），在需要控制长度防截断的 MATH-500 上提升 +2.00 pp 至 35.00%（L5 升至 14.9%），但在域内 GSM8K test 上相对旧版波动 -1.90 pp（p=0.184，单种子噪声范围内）。
+limitations:
+  - 单一训练种子（seed=42），未覆盖跨种子方差。
+  - 单种子下 DAPO-KL v2 与 DAPO v2 两两直接差值（Val +3.4 pp p=0.118；Test +1.67 pp p=0.233；MATH +1.00 pp p=0.691）以及修复版相对各自旧版的差值（p ≥ 0.184）均未跨过 0.05 显著性阈值。
+  - 属于 2026-12-04 主线 10 组首次 --final 解封后追加的修复复核运行，非首评前冻结的原始集合。
+next_actions:
+  - 全部 13×3 实验矩阵（含 2 组快照修复版 v2）已 100% 齐平并同步私有 Forge；后续如需扩展可优先补跑多 seed（43, 44）。
+owner_causal_conclusions: []

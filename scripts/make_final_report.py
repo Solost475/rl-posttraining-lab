@@ -49,7 +49,8 @@ def _load_final_benchmark_records(
             raise ValueError(f"Immutable final test source changed for {path}")
         fp = str(entry["protocol_fingerprint"])
         protocol_fps.add(fp)
-        loaded[str(entry["algorithm"])] = (entry, rec)
+        label = str(entry.get("display_label") or entry["algorithm"])
+        loaded[label] = (entry, rec)
     if len(protocol_fps) > 1:
         raise ValueError(
             f"Protocol fingerprint mismatch across registered runs in {benchmark}: {protocol_fps}"
@@ -139,12 +140,13 @@ def main() -> None:
                 entry["forge_url"] = url
                 print(f"Synced Forge {bench_name}/{algo}: {rid} -> {url}", flush=True)
 
-    # 加载验证集 10 组基线作 Val vs Test 对照
+    # 加载验证集基线作 Val vs Test 对照（优先按 display_label 区分同算法不同版本）
     val_map: dict[str, tuple[dict[str, Any], EvaluationRecord]] = {}
     for path in sorted((report_root / "runs").glob("*.yaml")):
         entry = yaml.safe_load(path.read_text(encoding="utf-8"))
         rec = load_evaluation_record(PROJECT_ROOT / entry["source"]["summary"])
-        val_map[str(entry["algorithm"])] = (entry, rec)
+        label = str(entry.get("display_label") or entry["algorithm"])
+        val_map[label] = (entry, rec)
 
     all_algos = sort_algorithms(list(set(val_map) | set(gsm_final) | set(math_final)))
     gsm_init = gsm_final["Initial"][1] if "Initial" in gsm_final else None

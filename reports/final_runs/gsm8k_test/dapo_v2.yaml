@@ -1,0 +1,167 @@
+schema_version: 1
+id: local-102ef35fb760
+forge_run_id: final-102ef35fb760b1cf
+forge_url: https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/final-102ef35fb760b1cf
+name: E6-DAPO-final-gsm8k_test-n1319-ts42-es42
+stage: E6
+benchmark: gsm8k_test
+verifier_kind: gsm8k_rational
+algorithm: DAPO
+display_label: DAPO v2
+job_type: final_eval
+evaluation_scope: final_test
+provisional: false
+training_seed: 42
+evaluation_seed: 42
+source_training_run_id: sb1v273x
+source_validation_run_id: 3d2iojeb
+evaluation_parameters:
+  seed: 42
+  batch_size: 32
+  max_new_tokens: 512
+  prompt_template: '{question}
+
+    Reason step by step and put your final numerical answer in \boxed{}.'
+  absolute_tolerance: 1/1000000
+  do_sample: false
+  padding_side: left
+protocol_fingerprint: 8d3ba573f678ae52d0a0422d6cfb66eaaf69dc1d85472a3dc1efe73cb73b16b6
+source:
+  summary: outputs/final_eval/gsm8k_test/gsm8k_test-dapo_v2-uvxalbut/final_test-20261217T140624.881444Z.json
+  samples: outputs/final_eval/gsm8k_test/gsm8k_test-dapo_v2-uvxalbut/samples.jsonl
+  summary_sha256: 102ef35fb760b1cf42c5e45d8e5399fa09d5fb9ce3fb13d4fadbd81dc1c1778c
+  samples_sha256: 5c2b892364f142813005078c0484939ed0b95f1b9a133acd9b1bcbc821f81fcb
+model:
+  id: Qwen/Qwen2.5-0.5B-Instruct
+  revision: 13e4f5401dd25f291a7e26cefd56641b54ccea7f29c886ce3ebcfcd010e8e5c9
+  initial_revision: 7ae557604adf67be50417f59c2c2f167def9a775
+statistics:
+  examples: 1319
+  correct: 693
+  greedy_accuracy: 0.5253980288097043
+  accuracy_95pct_wilson:
+  - 0.49841482491884503
+  - 0.5522337237437666
+  interval_scope: descriptive_single_run_not_method_difference_or_cross_seed_variance
+  percentile_method: linear_position_p_times_n_minus_1
+  length:
+    count: 1319
+    total: 292393
+    mean: 221.67778620166794
+    median: 208
+    p90: 321.20000000000005
+    p95: 363.0999999999999
+    min: 61
+    max: 512
+  generation_seconds: 292.40366477001226
+  elapsed_seconds: 294.6832736350043
+  outcomes:
+  - outcome: correct
+    count: 693
+    fraction: 0.5253980288097043
+    length:
+      count: 693
+      total: 137062
+      mean: 197.7806637806638
+      median: 187
+      p90: 273.80000000000007
+      p95: 306.0
+      min: 61
+      max: 497
+    generation_seconds: 135.82848378697068
+    token_cost_fraction: 0.4687595120266217
+    time_cost_fraction: 0.4645238762441828
+  - outcome: incorrect
+    count: 613
+    fraction: 0.46474601971190294
+    length:
+      count: 613
+      total: 148851
+      mean: 242.82381729200654
+      median: 235
+      p90: 345.80000000000007
+      p95: 382.0
+      min: 97
+      max: 505
+    generation_seconds: 149.37905556639504
+    token_cost_fraction: 0.5090785347118433
+    time_cost_fraction: 0.5108658801656536
+  - outcome: format_failure
+    count: 0
+    fraction: 0.0
+    length:
+      count: 0
+      total: 0
+      mean: null
+      median: null
+      p90: null
+      p95: null
+      min: null
+      max: null
+    generation_seconds: 0
+    token_cost_fraction: 0.0
+    time_cost_fraction: 0.0
+  - outcome: parse_failure
+    count: 2
+    fraction: 0.001516300227445034
+    length:
+      count: 2
+      total: 848
+      mean: 424
+      median: 424.0
+      p90: 454.4
+      p95: 458.2
+      min: 386
+      max: 462
+    generation_seconds: 0.8640597004038795
+    token_cost_fraction: 0.0029002062292872947
+    time_cost_fraction: 0.002955023498366543
+  - outcome: truncated
+    count: 11
+    fraction: 0.008339651250947688
+    length:
+      count: 11
+      total: 5632
+      mean: 512
+      median: 512
+      p90: 512.0
+      p95: 512.0
+      min: 512
+      max: 512
+    generation_seconds: 6.332065716242672
+    token_cost_fraction: 0.019261747032247693
+    time_cost_fraction: 0.021655220091797097
+  length_bins_64:
+  - lower: 1
+    upper: 64
+    correct: 2
+    not_correct: 0
+  - lower: 65
+    upper: 128
+    correct: 55
+    not_correct: 18
+  - lower: 129
+    upper: 192
+    correct: 322
+    not_correct: 157
+  - lower: 193
+    upper: 256
+    correct: 210
+    not_correct: 209
+  - lower: 257
+    upper: 320
+    correct: 81
+    not_correct: 131
+  - lower: 321
+    upper: 384
+    correct: 17
+    not_correct: 70
+  - lower: 385
+    upper: 448
+    correct: 4
+    not_correct: 19
+  - lower: 449
+    upper: 512
+    correct: 2
+    not_correct: 22
+  improvement_vs_previous_pp: null

@@ -46,7 +46,7 @@ def export_registry_summary(
             rows.append(
                 {
                     "id": entry["id"],
-                    "algorithm": entry["algorithm"],
+                    "algorithm": entry.get("display_label") or entry["algorithm"],
                     "benchmark": entry.get("benchmark", "gsm8k_validation"),
                     "scope": entry.get("evaluation_scope", "validation"),
                     "provisional": entry.get("provisional", False),

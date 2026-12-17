@@ -1,21 +1,22 @@
 # rl-posttraining-lab
 
-在单张 **NVIDIA RTX 5070 Ti（16GB）** 上，从同一个 **Qwen2.5-0.5B-Instruct**（Initial，固定 commit `7ae55760`）出发，用原生 PyTorch 比较数学推理后训练方法。11 组原始模型完成了 GSM8K 验证集、官方测试集和 MATH-500 三基准评测。2026-12-12 又完成了 DAPO 与 DAPO-KL 的旧策略快照修复重跑，新增两组验证集记录。在线 RL 各生成 29,600 条回答，实际 token 数和训练时间按运行记录。
+在单张 **NVIDIA RTX 5070 Ti（16GB）** 上，从同一个 **Qwen2.5-0.5B-Instruct**（Initial，固定 commit `7ae55760`）出发，用原生 PyTorch 比较数学推理后训练方法。11 组原始模型完成了 GSM8K 验证集、官方测试集和 MATH-500 三基准评测。2026-12-12 完成了 DAPO 与 DAPO-KL 的旧策略快照修复重跑（`DAPO v2` / `DAPO-KL v2`）及验证集复核，2026-12-17 补齐了两组修复版的 E6 `--final` 双盲评测（共 13 组 Val-500 + 26 次 `--final` 终评，全部协议指纹一致）。在线 RL 各生成 29,600 条回答，实际 token 数和训练时间按运行记录。
 
 > **协作与透明度说明**：本项目采用 **AI 白盒实现 + 带读模式**（见 [AGENTS.md](AGENTS.md)）——基础设施与核心算法均以高可读、带中文注释的原生 PyTorch 编写（不依赖黑盒 Trainer 调包），配有 **481 条离线测试**；研究问题设计、公平预算对齐、验证器人工核对与实验决策由项目负责人主导。所有结果均来自本地不可变 JSON/JSONL，并同步至私有 Forge（W&B 协议）项目。
 
 ---
 
-## DAPO 旧策略快照修复后的验证结果
+## DAPO 旧策略快照修复后的三基准验证结果（v2）
 
-旧版在样本出队时重算旧策略概率，等待中的样本可能已跨过参数更新。修复版在入队前计算并保存生成策略的逐 token 对数概率。两组重跑均使用 seed 42、相同的 3,700 道训练题和 GSM8K Val-500 贪心协议。[回归与实验记录](reports/notes/learning_notes.md)
+旧版在样本出队时重算旧策略概率，等待中的样本可能已跨过参数更新。修复版在入队前计算并保存生成策略的逐 token 对数概率。两组重跑均使用 seed 42、相同的 3,700 道训练题，并在 2026-12-12（Val-500）与 2026-12-17（E6 `--final`）完成了与历史 11 组完全同协议指纹的三基准评测。[E6 修复版阶段笔记](reports/notes/e6_dapo_v2_final.yaml) · [回归与实验记录](reports/notes/learning_notes.md)
 
-| 方法 | 旧版 Val-500 | 修复版 Val-500 | 相对 Initial | 训练生成 token | 训练耗时 | 验证截断题数 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [DAPO](reports/runs/3d2iojeb.yaml) | 66.6% | 336/500（67.2%） | +5.4 pp | 7,024,216 | 3.92 h | 11 → 4 |
-| [DAPO-KL](reports/runs/3jzqji2z.yaml) | 70.0% | 353/500（70.6%） | +8.8 pp | 7,975,366 | 4.65 h | 15 → 4 |
+| 方法 | Val-500（旧 → 修复） | **GSM8K Test-1,319**（旧 → 修复） | Test Δ vs Initial / DPO (`p`) | **MATH-500**（旧 → 修复） | MATH Δ vs Initial (`p`) | 训练耗时 / 截断（Val / Test / MATH） |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| [**DAPO v2**](reports/final_runs/gsm8k_test/dapo_v2.yaml) | 66.6% → **67.2%** (336) | 54.44% → **52.54%** (693) | `+3.94 pp` (`0.0068*`) / `+2.73 pp` (`0.051`) | 33.00% → **35.00%** (175, #3) | `+4.00 pp` (`0.077`) | 3.92 h / `4 / 11 / 54` |
+| [**DAPO-KL v2**](reports/final_runs/gsm8k_test/dapo_kl_v2.yaml) | 70.0% → **70.6%** (353) | 53.90% → **54.21%** (715) | **`+5.61 pp`** (`4.7e-5*`) / **`+4.40 pp`** (`6.9e-4*`) | 36.20% → **36.00%** (180, #2*) | **`+5.00 pp`** (`0.0144*`) | 4.65 h / `4 / 28 / 54` |
 
-两种配置各比旧版多答对 3 题（精确双侧 McNemar `p=0.859`、`0.832`）。修复版 DAPO-KL 比 DAPO 净多答对 17 题（61↑、44↓，`p=0.118`），比 PPO 净多 1 题（44↑、43↓，`p=1.000`）。这两项直接比较的差异均未达到 0.05 显著性阈值。两组新 checkpoint 的覆盖范围为 Val-500。
+- **跨版本复现结论**：修复 `old_logprobs` 队列快照后，**`DAPO-KL v2`** 在三套基准上精准复现旧版表现——`GSM8K Test` **`54.21%`**（vs 旧版 `+0.30 pp, p=0.865`；显著胜 Initial `p=4.7e-5` 与 DPO `p=6.9e-4`；与 GRPO `55.04%` / PPO `54.59%` 统计不可区分 `p=0.57 / 0.82`），跨域 `MATH-500` **`36.00%`**（vs 旧版 `−0.20 pp, p=1.000`；相对 Initial **`+5.00 pp, p=0.0144*`**，与旧版 `DAPO-KL 36.20%` 成为全库唯二在 MATH-500 统计显著超越基模的运行，且截断 `54/500 = 10.8%` 与均长 `497.4 tok` 均为全在线 RL 最低）。**`DAPO v2`**（无 KL）`MATH-500` 升至 **`35.00%`**（`+2.00 pp` vs 旧版 `p=0.382`，L5 达 `14.9%` 并列全场最高），`GSM8K Test` 为 `52.54%`（`−1.90 pp` vs 旧版 `p=0.184` 统计不可区分，均长压紧至 `221.7 tok`、截断仅 `11/1,319 = 0.83%`）。
+- **3/3 基准再次复现“温和 KL 压低遗忘翻转（↓）”**：对比 `Initial`，`DAPO v2 → DAPO-KL v2` 的配对翻转为 Val-500 `72↑/45↓ → 78↑/34↓`（救回 `27/45 = 60.0%`）、GSM8K Test `204↑/152↓ → 199↑/125↓`（救回 `86/152 = 56.6%`）、MATH-500 `68↑/48↓ → 61↑/36↓`（救回 `26/48 = 54.2%`）。单种子下 `DAPO-KL v2` 与 `DAPO v2` 的两两直接差值（Val `+3.4 pp p=0.118`、Test `+1.67 pp p=0.233`、MATH `+1.00 pp p=0.691`）均未跨过 `0.05` 阈值。全 13 组跨基准相关性：`Val↔Test` `ρ=0.856 / r=0.956`、`Test↔MATH` `ρ=0.731 / r=0.956`、`Val↔MATH` `ρ=0.919 / r=0.939`。
 
 ## 历史三基准成绩单
 
@@ -116,7 +117,7 @@ rl-posttraining-lab/
 └── reports/
     ├── runs/                # 13 条 Val-500 登记（原 11 组 + 2 组快照修复重跑）
     ├── sampling_runs/       # Initial & GRPO Pass@k 采样评测注册 YAML
-    ├── final_runs/          # 22 条 E6 --final 盲测注册 YAML (11 gsm8k_test + 11 math500_test)
+    ├── final_runs/          # 26 条 E6 --final 盲测注册 YAML (13 gsm8k_test + 13 math500_test，含 v2 修复版)
     └── notes/               # 阶段笔记 YAML 与核心学习/面试手册 learning_notes.md
 ```
 
@@ -141,7 +142,7 @@ uv run --locked python scripts/make_report.py --registry-only
 uv run --locked python scripts/make_final_report.py --registry-only
 ```
 
-`outputs/reports/validation_registry.csv` 包含 13 次贪心与 2 次采样评测，`final_registry.csv` 包含 22 次终评。两张表按原始比例列出准确率和 Pass@k。干净仓库缺少全部逐题文件时，默认也导出登记表。完整的哈希复核、配对统计和绘图需要本机原始记录。部分文件缺失时，可显式用 `--registry-only` 读取 YAML 摘要。
+`outputs/reports/validation_registry.csv` 包含 13 次贪心与 2 次采样评测，`final_registry.csv` 包含 26 次终评（原 11 组 + 2 组快照修复版 v2）。两张表按原始比例列出准确率和 Pass@k。干净仓库缺少全部逐题文件时，默认也导出登记表。完整的哈希复核、配对统计和绘图需要本机原始记录。部分文件缺失时，可显式用 `--registry-only` 读取 YAML 摘要。
 
 ### 单卡实验
 
@@ -197,7 +198,7 @@ uv run python scripts/make_final_report.py          # 加 --sync-forge 可补传
 - **单模型规模（`0.5B` 全参）**：未覆盖更大容量下的 `kl_beta=0` 缩放行为；可选扩展 `Qwen2.5-1.5B-Instruct` LoRA。
 - **批量贪心舍入差异**：E6 使用 `bs=32` / `bs=16` 左填充贪心（64 题实测相对 `bs=1` 均值无偏 `38/64 = 38/64`，单题存在 bf16 GEMM 舍入分叉）。
 - **未跑可选扩展**：多 seed（`43, 44`）方差估计、仅正/仅负样本梯度消融（H6）、跨容量教师 On-Policy Distillation（OPD）。
-- **追加消融时序说明**：主线 10 组于 2026-12-04 首次 `--final` 解封；`DAPO-KL` 于 2026-12-05 作为假设驱动单变量消融追加训练并经 `--final` 复核（详见 [e6_dapo_kl_final.yaml](reports/notes/e6_dapo_kl_final.yaml)）。
+- **追加消融与修复复跑时序说明**：主线 10 组于 2026-12-04 首次 `--final` 解封；`DAPO-KL` 于 2026-12-05 作为假设驱动单变量消融追加训练并经 `--final` 复核（[e6_dapo_kl_final.yaml](reports/notes/e6_dapo_kl_final.yaml)）；`DAPO v2` 与 `DAPO-KL v2` 于 2026-12-12 完成快照修复重跑、2026-12-17 补齐同协议 `--final` 双盲评测（[e6_dapo_v2_final.yaml](reports/notes/e6_dapo_v2_final.yaml)）。
 
 ---
 
@@ -206,6 +207,7 @@ uv run python scripts/make_final_report.py          # 加 --sync-forge 可补传
 - [reports/notes/learning_notes.md](reports/notes/learning_notes.md) — 核心实验学习笔记与面试手册（完整对比表、Mermaid 图、成本账本、错例分析、STAR 叙述与 34 道高频 Q&A）
 - [reports/notes/e6_final_eval.yaml](reports/notes/e6_final_eval.yaml) — E6 主线 10 组首次终评结构化阶段笔记（2026-12-04，严格区分 `observations` 与 `hypotheses_pending_verification`）
 - [reports/notes/e6_dapo_kl_final.yaml](reports/notes/e6_dapo_kl_final.yaml) — E6 `DAPO-KL` 单变量消融追加盲测阶段笔记（2026-12-05，11×2 = 22/22 齐平）
+- [reports/notes/e6_dapo_v2_final.yaml](reports/notes/e6_dapo_v2_final.yaml) — E6 `DAPO v2` / `DAPO-KL v2` 快照修复版双盲补评阶段笔记（2026-12-17，13×2 = 26/26 齐平）
 - [PROJECT_PLAN.md](PROJECT_PLAN.md) — 研究问题、可证伪假设 H0–H8、公式规格与路线图
 - [PROGRESS.md](PROGRESS.md) — 按日期记录的完整实验里程碑、中断成本与验收日志
 - [AGENTS.md](AGENTS.md) — 仓库规范、测试纪律与协作约定

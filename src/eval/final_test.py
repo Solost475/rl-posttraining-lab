@@ -309,13 +309,16 @@ def record_final_registry(
     project_root: Path,
     forge_run_id: str | None = None,
     forge_url: str | None = None,
+    display_label: str | None = None,
 ) -> Path:
     """将已完成的 E6 最终盲测登记到独立的 ``reports/final_runs/<benchmark>/`` 目录。"""
     record = load_evaluation_record(summary_path)
     summary = record.summary
     benchmark = str(summary["benchmark"])
     algorithm = str(summary["algorithm"])
-    reg_path = final_registry_path(report_root, benchmark, algorithm)
+    effective_label = display_label or summary.get("display_label")
+    reg_key = str(effective_label) if effective_label else algorithm
+    reg_path = final_registry_path(report_root, benchmark, reg_key)
     reg_path.parent.mkdir(parents=True, exist_ok=True)
     if reg_path.exists():
         existing = yaml.safe_load(reg_path.read_text(encoding="utf-8"))
@@ -354,6 +357,7 @@ def record_final_registry(
         "benchmark": benchmark,
         "verifier_kind": summary["verifier_kind"],
         "algorithm": algorithm,
+        **({"display_label": str(effective_label)} if effective_label else {}),
         "job_type": "final_eval",
         "evaluation_scope": summary["mode"],
         "provisional": bool(summary["provisional"]),
@@ -395,6 +399,7 @@ def evaluate_final_benchmark(
     allow_final: bool,
     checkpoint_manifest: Path | None = None,
     source_validation_run_id: str | None = None,
+    display_label: str | None = None,
     limit: int | None = None,
     track: bool = True,
     project_root: Path | None = None,
@@ -462,7 +467,8 @@ def evaluate_final_benchmark(
     bench_dir.mkdir(parents=True, exist_ok=True)
     run_dir = Path(
         mkdtemp(
-            prefix=f"{config.benchmark}-{algorithm_slug(algorithm)}-", dir=bench_dir
+            prefix=f"{config.benchmark}-{algorithm_slug(display_label or algorithm)}-",
+            dir=bench_dir,
         )
     )
     samples_path = run_dir / "samples.jsonl"
@@ -475,6 +481,7 @@ def evaluate_final_benchmark(
         "verifier_kind": config.verifier_kind,
         "stage": config.stage,
         "algorithm": algorithm,
+        **({"display_label": str(display_label)} if display_label else {}),
         "status": "failed",
         "provisional": subset,
         "requested_examples": count,
@@ -679,6 +686,7 @@ def evaluate_final_benchmark(
             project_root=root,
             forge_run_id=forge_run_id,
             forge_url=forge_url,
+            display_label=display_label,
         )
         summary["registry_path"] = str(reg_path)
 
@@ -703,6 +711,7 @@ def upload_final_eval_to_forge(
         raise RuntimeError("Forge tracking is disabled in config")
 
     algorithm = str(summary["algorithm"])
+    display_label = summary.get("display_label")
     benchmark = str(summary["benchmark"])
     run_id = f"final-{record.source_sha256[:16]}"
     dataset_label = (
@@ -715,6 +724,7 @@ def upload_final_eval_to_forge(
         "benchmark": benchmark,
         "verifier_kind": summary["verifier_kind"],
         "algorithm": algorithm,
+        **({"display_label": str(display_label)} if display_label else {}),
         "provisional": bool(summary["provisional"]),
         "training_seed": summary.get("training_seed"),
         "evaluation_seed": summary["evaluation_parameters"].get("seed"),

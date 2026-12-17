@@ -32,7 +32,9 @@ METHOD_ORDER = (
     "Dr.GRPO",
     "RLOO",
     "DAPO",
+    "DAPO v2",
     "DAPO-KL",
+    "DAPO-KL v2",
     "PPO",
 )
 
@@ -46,7 +48,9 @@ METHOD_COLORS: dict[str, str] = {
     "Dr.GRPO": "#6B5B95",
     "RLOO": "#64B5CD",
     "DAPO": "#E17C05",
+    "DAPO v2": "#C45B00",
     "DAPO-KL": "#2A8C82",
+    "DAPO-KL v2": "#1A6B62",
     "PPO": "#CCB974",
 }
 

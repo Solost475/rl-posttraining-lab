@@ -43,6 +43,16 @@ def main() -> None:
         help="Single checkpoint.json to evaluate; omit for Initial unless --all-registered is set.",
     )
     parser.add_argument(
+        "--display-label",
+        type=str,
+        help="Optional distinct display/registry label for single-checkpoint eval (e.g. 'DAPO v2').",
+    )
+    parser.add_argument(
+        "--source-validation-run-id",
+        type=str,
+        help="Optional Val-500 registry ID linked to this single checkpoint.",
+    )
+    parser.add_argument(
         "--all-registered",
         action="store_true",
         help="Evaluate all non-provisional models registered in reports/runs/*.yaml in order.",
@@ -152,6 +162,8 @@ def main() -> None:
         checkpoint_manifest=args.checkpoint.expanduser().resolve()
         if args.checkpoint
         else None,
+        source_validation_run_id=args.source_validation_run_id,
+        display_label=args.display_label,
         limit=args.limit,
         track=not args.no_track,
         project_root=PROJECT_ROOT,

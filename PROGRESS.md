@@ -1,6 +1,6 @@
 # 项目进度
 
-更新日期：2026-12-12（Asia/Shanghai）
+更新日期：2026-12-17（Asia/Shanghai）
 
 目标：在单张 RTX 5070 Ti 上，完成数学推理模型后训练方法比较。以《单卡数学推理后训练方法比较：项目计划书》为规划依据，最新完善版（v2，2026-11-18）见 [PROJECT_PLAN.md](PROJECT_PLAN.md)。
 
@@ -28,9 +28,9 @@
 
 ## 当前任务与阶段
 
-**当前状态**　2026-12-12 21:04 已完成快照修复后的两组正式训练及 GSM8K Val-500 验证。[DAPO](reports/runs/3d2iojeb.yaml) 336/500（67.2%），[DAPO-KL](reports/runs/3jzqji2z.yaml) 353/500（70.6%）。14 个 checkpoint、两次逐题验证和四条私有 Forge 运行均已核验。重跑的覆盖范围为验证集。
+**当前状态**　2026-12-17 22:37 已补齐快照修复版 `DAPO v2` 与 `DAPO-KL v2` 的 E6 `--final` 双盲评测（`GSM8K Test-1,319` + 跨域 `MATH-500`）并全部同步私有 Forge，全库达成 **13×3 三基准齐平（13 条 Val-500 + 2 条 Pass@k + 26 条 `--final` 终评，协议指纹 13/13 一致）**。`DAPO v2`：Val `67.2%` / Test **`52.54%`**（693/1,319，`p=0.0068* vs Init`，截断仅 `11`）/ MATH **`35.00%`**（175/500，L5 `14.9%` 并列 #1）；`DAPO-KL v2`：Val **`70.6%`** / Test **`54.21%`**（715/1,319，`p=4.66e-5* vs Init`，`p=6.92e-4* vs DPO`）/ MATH **`36.00%`**（180/500，`p=0.0144* vs Init`，与旧版 `DAPO-KL 36.20%` 几乎精确复现并再次 3/3 基准压低 `↓` 遗忘翻转）。
 
-**历史实验进度**　11 组模型已完成 `GSM8K Val-500` 和 22 次 `--final` 终评，另有 2 组 `Pass@k`。现有得分对应原训练实现与单一训练种子。DAPO-KL 的 MATH-500 得分为 181/500（36.20%），相对 Initial 的未校正配对检验为 `p=0.00955`，直接对比 DAPO 为 `p=0.149`。快照修复版的跨种子方差与测试集成绩仍待评估。
+**历史实验进度**　原 11 组模型已完成 `GSM8K Val-500` 和 22 次 `--final` 终评（另有 2 组 `Pass@k`），历史 `dapo.yaml` / `dapo_kl.yaml` 原样封存未覆盖；新增 4 次 v2 终评以 `display_label` 独立登记为 `dapo_v2.yaml` / `dapo_kl_v2.yaml`。所有运行仍为单一训练种子（seed=42），跨种子方差待后续多 seed 扩展。
 
 | 部分 | 状态 | 验收依据或待完成事项 |
 | --- | --- | --- |
@@ -49,7 +49,7 @@
 | E1 DPO 训练、监控与同协议验证 | 已完成（单seed配置） | 复用 3,697 混合组对（`beta=0.1, lr=5e-7, 463步`），验证贪心 **66.0%**（超 Initial **+4.2 pp**、超 RSFT **+5.2 pp**，Hard 难题 **+7.69 pp**，无长度膨胀） |
 | E2 RSFT-Matched 同题池严格对照 | 已完成（单seed配置） | 同 3,697 混合题、同 `chosen`（1,089,194 tok）、同 463 步，验证贪心 **59.6%**（298/500）；同题池下 DPO 净胜 **`+6.40 pp`**（McNemar `p=0.00516`，Hard `+10.41 pp`） |
 | E1 GRPO 在线 RL 训练与同协议验证 | 已完成（925 轮等预算正式版） | 等生成预算 925 轮正式版（3,700 题 / 8.84M tok / 1,850 步）达 **`69.4%`**（+7.60 pp vs Initial, `p=0.0011`；+3.40 pp 反超 DPO；Hard 45.70% 暴涨 +14.93 pp；0 格式/解析失败、截断降至 8）；早期 150 轮试跑已从正式对比库退役 |
-| E1–E6 方法比较、消融与最终盲测 | 已完成（11×3 全矩阵齐平：11 `Val-500` + 22 `--final` + 12 PNG） | 全部 11 组模型（含 `DAPO-KL`）均已完成三基准同协议评测并 22/22 同步私有 Forge；`DAPO-KL` 跨域 `MATH-500` 达 **`36.20%` (#1, `p=0.0095*`)**、`GSM8K test` **`53.90%`** |
+| E1–E6 方法比较、消融与最终盲测 | 已完成（13×3 全矩阵齐平：13 `Val-500` + 26 `--final` + 12 PNG） | 原 11 组 + 2026-12-12/17 快照修复版 `DAPO v2` / `DAPO-KL v2` 均已完成三基准同协议评测并 26/26 同步私有 Forge；`DAPO-KL` / `DAPO-KL v2` 跨域 `MATH-500` 分别达 **`36.20%` (`p=0.0095*`) / `36.00%` (`p=0.0144*`)**、`GSM8K test` **`53.90%` / `54.21%`** |
 
 ## 已完成记录
 
@@ -937,3 +937,16 @@ GPU 检查实际使用：
 - **验收**　核验每组 7 个 checkpoint 的 SHA-256、Initial 血统、末步与验证回执关联、同题同协议、摘要与逐题文件哈希。Forge 项目为 PRIVATE，四条记录均为 finished，阶段笔记已写入并回读。DAPO 的云端横轴按采样轮解释。DAPO-KL 云端 925/925 个优化步累计值与本地逐行一致。
 - **产物与边界**　[学习笔记](reports/notes/learning_notes.md) 已更新对照表、Mermaid、成本与显存、代码复盘和面试问答。运行 `uv run --locked python scripts/make_report.py` 导出 13 条验证记录和 8 张图。历史 22 条 E6 终评均属于原三基准矩阵。当前验收条件已满足，跨种子与新 checkpoint 的终评留作后续独立决定。
 - **回归检查**　Ruff 检查与 92 个文件的格式通过，CPU 测试 481 通过、5 项 GPU 集成测试按约定跳过。验证登记摘要共 15 行（13 次贪心、2 次采样），新增图例用 v2 区分快照修复版。已按渲染边界检查横轴标签，校验新增文档链接和总览表中的计数、均长及准确率。
+
+### 2026-12-17　补齐快照修复版 `DAPO v2` 与 `DAPO-KL v2` 的 E6 `--final` 双盲测（13×2 = 26/26 全同步 Forge）
+
+- **代码与不可变注册保护**　在 [src/eval/final_test.py](src/eval/final_test.py)、[scripts/evaluate_final.py](scripts/evaluate_final.py)、[scripts/make_final_report.py](scripts/make_final_report.py)、[src/monitor/experiments.py](src/monitor/experiments.py) 与 [src/monitor/plots.py](src/monitor/plots.py) / [src/monitor/final_plots.py](src/monitor/final_plots.py) 中补充 `display_label` 独立登记与 13 方法绘图支持（[tests/test_final_eval.py](tests/test_final_eval.py) 增加不覆盖历史注册文件的回归断言），确保 2026-12-04/05 的历史 `dapo.yaml` / `dapo_kl.yaml` 保持不可变，同时修复 `make_final_report.py` 验证表按 `display_label` 索引避免同名覆盖。
+- **GPU 双盲执行（RTX 5070 Ti，总耗时 27m33s，`exit code = 0`）**　按用户授权执行 4 组 `--final` 评测，随后 `scripts/make_final_report.py --sync-forge` 一次性将全部 4 条运行无损同步至私有 Forge，协议指纹 13/13 完全一致（`gsm8k_test`: `8d3ba573f678ae52...`；`math500_test`: `e0bb54ac72c7662d...`）：
+  - **`DAPO v2`（`step-001082`，训练 `sb1v273x` / 验证 `3d2iojeb`）**：
+    - `GSM8K Test`（[dapo_v2.yaml](reports/final_runs/gsm8k_test/dapo_v2.yaml)，Forge `final-102ef35fb760b1cf`）：**`693/1,319 = 52.54%`**（CI `[49.84%, 55.22%]`；vs Initial `+3.94 pp, p=0.00679*`；vs DPO `+2.73 pp, p=0.0510`；vs 旧版 `−1.90 pp, p=0.184`；均长 **`221.7 tok`**、截断仅 **`11/1,319 = 0.83%`** 全场最低；`292,393 tok / 292.4s`）。
+    - `MATH-500`（[dapo_v2.yaml](reports/final_runs/math500_test/dapo_v2.yaml)，Forge `final-3ce86cad416b160a`）：**`175/500 = 35.00%`**（CI `[30.95%, 39.28%]`，全 13 组第 3；vs Initial `+4.00 pp, p=0.0773`；vs 旧版 `+2.00 pp, p=0.382`；截断 **`54/500 = 10.8%`** 并列最低，均长 `499.7 tok`，L5 达 **`14.9%`** 并列全场第 1；`249,850 tok / 507.5s`）。
+  - **`DAPO-KL v2`（`step-001182`，训练 `mcs3k0e5` / 验证 `3jzqji2z`）**：
+    - `GSM8K Test`（[dapo_kl_v2.yaml](reports/final_runs/gsm8k_test/dapo_kl_v2.yaml)，Forge `final-3c266e0fc717b0d0`）：**`715/1,319 = 54.21%`**（CI `[51.51%, 56.88%]`；vs Initial **`+5.61 pp, p=4.66e-5*`**；vs DPO **`+4.40 pp, p=6.92e-4*`**；vs 旧版 `+0.30 pp, p=0.865`；vs GRPO `−0.83 pp, p=0.570`；vs PPO `−0.38 pp, p=0.817`；均长 `257.0 tok`、截断 `28`；`338,997 tok / 324.1s`）。
+    - `MATH-500`（[dapo_kl_v2.yaml](reports/final_runs/math500_test/dapo_kl_v2.yaml)，Forge `final-277a1c2dd945f0a4`）：**`180/500 = 36.00%`**（CI `[31.91%, 40.30%]`；vs Initial **`+5.00 pp, p=0.0144*`**；vs 旧版 `−0.20 pp, p=1.000`；vs RLOO `+4.40 pp, p=0.0298*`；截断 **`54/500 = 10.8%`** 并列最低、均长 **`497.4 tok`** 非 SFT 最短；Algebra `62.9%` / Counting & Prob. `34.2%` / Precalculus `21.4%` 均居全场第 1；`248,699 tok / 499.0s`）。
+- **核心验证与诚实边界**　修复版再次在 3/3 基准上一致复现“温和 `kl_beta=0.01` 压低相对 Initial 的 `↓` 遗忘翻转”：`Val 45↓→34↓`（救回 `60.0%`）、`Test 152↓→125↓`（救回 `56.6%`）、`MATH 48↓→36↓`（救回 `54.2%`），排除了历史 `DAPO-KL` 领跑 `MATH-500` 由队列隐式重算 bug 造成的担忧。单种子下 `DAPO-KL v2` vs `DAPO v2` 两两差值（Val `p=0.118`、Test `p=0.233`、MATH `p=0.691`）及修复版相对各自旧版差值（`p ≥ 0.184`）均未跨过 `0.05` 阈值。全 13 组相关性：`Val↔Test ρ=0.856 / r=0.956`、`Test↔MATH ρ=0.731 / r=0.956`、`Val↔MATH ρ=0.919 / r=0.939`。
+- **成本与验收**　本次 4 次评测耗时 `1,623.0s`（27.1 min）、生成 `1,129,939 tok`；累计 26 条正式 E6 终评 `8,140,293 tok / 11,302.7s (3.14h)`。新增阶段笔记 [e6_dapo_v2_final.yaml](reports/notes/e6_dapo_v2_final.yaml)，同步更新 `README.md`、`PROJECT_PLAN.md`、`reports/notes/learning_notes.md` 与本文件；重绘 4 张 13 方法终评高清 PNG；执行 `bash scripts/run_ci.sh` 全套离线 CI 验收。
