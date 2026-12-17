@@ -28,9 +28,9 @@
 
 ## 当前任务与阶段
 
-**2026-12-18 扩展实验**　E7 使用 TRL RewardTrainer 与现有训练偏好对，比较两种负样本选择，再沿用 Initial/GRPO 的 Val-500×8 候选排序。E8 在独立环境做单 GPU 的 verl + vLLM GRPO 小规模真实更新。两项均以训练集与验证集为范围。历史三基准记录见下。
+**2026-12-18 扩展实验已完成**　[E7](reports/notes/e7_reward_reranking.yaml) 两个 TRL 奖励模型完成训练及 N=1/2/4/8 排序。GRPO 八选一的投票为 76.8%，原配对 RM 为 73.8%。[E8](reports/notes/e8_verl_grpo.yaml) 完成单卡 verl + vLLM GRPO 32 轮、64 次 AdamW 调用，训练前后 vLLM Val-500 贪心为 62.4% → 62.6%。数据和统计口径独立于 E6。
 
-**当前状态**　2026-12-17 22:37 已补齐快照修复版 `DAPO v2` 与 `DAPO-KL v2` 的 E6 `--final` 双盲评测（`GSM8K Test-1,319` + 跨域 `MATH-500`）并全部同步私有 Forge，全库达成 **13×3 三基准齐平（13 条 Val-500 + 2 条 Pass@k + 26 条 `--final` 终评，协议指纹 13/13 一致）**。`DAPO v2`：Val `67.2%` / Test **`52.54%`**（693/1,319，`p=0.0068* vs Init`，截断仅 `11`）/ MATH **`35.00%`**（175/500，L5 `14.9%` 并列 #1）；`DAPO-KL v2`：Val **`70.6%`** / Test **`54.21%`**（715/1,319，`p=4.66e-5* vs Init`，`p=6.92e-4* vs DPO`）/ MATH **`36.00%`**（180/500，`p=0.0144* vs Init`，与旧版 `DAPO-KL 36.20%` 几乎精确复现并再次 3/3 基准压低 `↓` 遗忘翻转）。
+**2026-12-17 历史三基准矩阵**　已补齐快照修复版 `DAPO v2` 与 `DAPO-KL v2` 的 E6 `--final` 双盲评测（`GSM8K Test-1,319` + 跨域 `MATH-500`）并全部同步私有 Forge，全库达成 **13×3 三基准齐平（13 条 Val-500 + 2 条 Pass@k + 26 条 `--final` 终评，协议指纹 13/13 一致）**。`DAPO v2`：Val `67.2%` / Test **`52.54%`**（693/1,319，`p=0.0068* vs Init`，截断仅 `11`）/ MATH **`35.00%`**（175/500，L5 `14.9%` 并列 #1）；`DAPO-KL v2`：Val **`70.6%`** / Test **`54.21%`**（715/1,319，`p=4.66e-5* vs Init`，`p=6.92e-4* vs DPO`）/ MATH **`36.00%`**（180/500，`p=0.0144* vs Init`，与旧版 `DAPO-KL 36.20%` 几乎精确复现并再次 3/3 基准压低 `↓` 遗忘翻转）。
 
 **历史实验进度**　原 11 组模型已完成 `GSM8K Val-500` 和 22 次 `--final` 终评（另有 2 组 `Pass@k`），历史 `dapo.yaml` / `dapo_kl.yaml` 原样封存未覆盖；新增 4 次 v2 终评以 `display_label` 独立登记为 `dapo_v2.yaml` / `dapo_kl_v2.yaml`。所有运行仍为单一训练种子（seed=42），跨种子方差待后续多 seed 扩展。
 
@@ -958,3 +958,11 @@ GPU 检查实际使用：
 - **已完成**　[训练入口](scripts/train_reward.py) 在 RTX 5070 Ti 使用 TRL 1.20.0、FP32 主权重与 bf16 自动混合精度，seed 42，各训练一轮 3,697 对、463 步。原配对 `5cmb4qia` 与原有 DPO 审计逐条一致；数值错解优先 `9y9azewo` 仅替换 390 个负例。两次训练耗时 274.4 和 270.7 秒，另有 2 步本地预检 6.1 秒。原配对首次汇总遗漏 cost_incomplete，补齐字段后复用同一运行补传，原始本地摘要和 checkpoint 保留。两次训练逐步损失均与私有 Forge 匹配 463/463。
 - **已核验**　[排序入口](scripts/evaluate_reranking.py) 复用 Initial 和 GRPO 各 500×8 条同协议验证候选，逐条核对来源、题号、题文、解析与计分。N=8 时投票 66.2% / 76.8%，混合负例 RM 66.4% / 73.8%，数值优先 RM 63.6% / 71.6%，DPO 隐式奖励 51.8% / 63.2%。E7 未新增生成，排序耗时 278.4 秒。训练和排序三条记录均已同步；详见 [E7 记录](reports/notes/e7_reward_reranking.yaml)。
 - **范围**　训练与验证题号交集为零。单一训练种子，正确性依据答案级规则。N=2、4、8 使用相同候选索引子集，未将重叠子集当作独立题目。下一步验收 E8 的真实生成、策略更新、权重传输、保存和独立验证。
+
+### 2026-12-18　E8 单卡 verl + vLLM GRPO 验收
+
+- **准备**　[隔离环境](configs/verl-requirements.txt) 为 Python 3.12.15、verl 0.10.0、vLLM 0.34.0、Ray 2.61.0、torch 2.14.0+cu130、Transformers 5.18.0。主库依赖由原 uv.lock 管理。独立环境 249 个包通过依赖检查。[入口](scripts/train_verl.py) 调用官方 `verl.trainer.main_ppo`，沿用共同 Initial、原始提示和 [数值判分](src/rewards/verl_math.py)。
+- **预检成本**　WSL 上 CUDA IPC 首次传递权重失败（180.3 秒，0 条已评分）。改用 [主机共享内存](src/rollout/verl_shm.py) 后，Ray 因主存压力回收工作进程（172.4 秒，已评分 32 条共 8,851 token）。将 Adam 状态留在 GPU、参考模型使用 bf16、减小 vLLM 显存比例后两轮预检通过（145.8 秒，64 条训练与 8 条验证，共 24,020 token）。故障记录和预检成本独立于正式短程训练。
+- **执行**　[配置](configs/verl_grpo_gsm8k_seed42.yaml) 为 seed 42，128 题 × 8 条，32 轮，每轮 2 次优化。运行 `outputs/e8/grpo-y7elog20` 正常退出，共 1,024 条训练生成、321,908 token，含 35 个零方差组。实测 64 次 AdamW 调用（62 次非零学习率），32 轮用时 758.7 秒，含初始化、训练前后验证等共 1,042.3 秒。单卡 FSDP 为 NO_SHARD。Actor 峰值 allocated / reserved 为 9.36 / 11.73 GiB。
+- **验证**　同后端 vLLM 贪心评测从 312/500 到 313/500，44↑ / 43↓，双侧 McNemar p=1.000。重新计分 2,024 条训练与验证输出，核对题号、逐轮预算和两次完整验证。末轮 Hugging Face checkpoint 通过哈希核查和 CPU 回载，237/290 个 BF16 张量与 Initial 有字节差异。[私有 Forge](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/1d07uj45) 的 32 轮聚合损失与累计优化步均匹配。真实更新记录见 [优化器钩子](src/algos/verl_optimizer.py)。
+- **结论边界**　此次完成两项扩展验收，未观察到 E8 的显著准确率提升。925 轮同预算、跨种子以及新增终评均属后续独立实验。Ruff、格式与 CPU 套件通过（486 passed、5 个 GPU 集成测试按约定跳过）；GPU 实测使用 E7、E8 正式入口，详见 [学习笔记](reports/notes/learning_notes.md)。

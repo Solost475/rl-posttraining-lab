@@ -12,6 +12,50 @@
 > - 验证集 8 张（`scripts/make_report.py`）：`overall_accuracy_vs_passk.png`、`difficulty_stratified_accuracy.png`、`outcomes_and_length.png`、`initial_pass_at_k.png`、`dpo_training_dynamics.png`、`grpo_training_dynamics.png`、`ppo_training_dynamics.png`、`dapo_training_dynamics.png`；
 > - E6 终评 4 张（`scripts/make_final_report.py`）：`final_gsm8k_val_vs_test.png`、`final_math500_accuracy.png`、`final_math500_by_level.png`、`final_generalization_scatter.png`。
 
+### 2026-12-18　E8 单卡框架迁移
+
+[训练配置](../../configs/verl_grpo_gsm8k_seed42.yaml) · [E8 运行记录](e8_verl_grpo.yaml) · [启动与验收](../../scripts/train_verl.py)
+
+从共同 Initial 出发，使用 verl 0.10.0、Ray 2.61.0 和 vLLM 0.34.0。FSDP 在单卡下运行于 NO_SHARD，Actor 使用 FP32 主权重，生成和冻结参考权重为 bf16。固定 128 道训练题，与主线 GRPO 前 32 轮题序一致。每轮 4 题，每题 8 个候选，每批更新 2 次。训练前后分别对同一 500 题做 vLLM 贪心评测，按题号配对。历史 HF 主线使用另一种解码后端和 925 轮预算。
+
+| 评测时点 | 答对数 | 准确率 | Easy /122 | Medium /157 | Hard /221 | 格式 / 解析失败 | 截断 | 生成 token |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| vLLM Initial | 312 | 62.4% | 117 | 121 | 74 | 7 / 2 | 17 | 146,932 |
+| verl 训练 32 轮后 | 313 | 62.6% | 115 | 122 | 76 | 1 / 3 | 19 | 146,301 |
+
+```mermaid
+xychart-beta
+    title "同后端 Val-500 准确率（%）"
+    x-axis ["Initial", "GRPO 32 轮"]
+    y-axis "准确率" 0 --> 100
+    bar [62.4, 62.6]
+```
+
+```mermaid
+xychart-beta
+    title "初始难度分层答对题数（柱为训练前，线为训练后）"
+    x-axis ["Easy", "Medium", "Hard"]
+    y-axis "题数" 0 --> 160
+    bar [117, 121, 74]
+    line [115, 122, 76]
+```
+
+```mermaid
+xychart-beta
+    title "在线采样每 8 轮平均正确率（%）"
+    x-axis ["1–8", "9–16", "17–24", "25–32"]
+    y-axis "训练题采样正确率" 0 --> 60
+    bar [52.73, 47.27, 45.31, 45.31]
+```
+
+**读数**　训练题分段变化，温度采样的每段题目不同。共 488/1,024 条回答正确，24 组全错、11 组全对，93 组提供非零组内优势。Actor 对参考模型的 KL 分段均值为 0.00091 / 0.00305 / 0.00364 / 0.00424。训练端重算概率与生成概率的 `rollout_corr/k3_kl` 全程逐轮均值为 0.000511，比较对象不同。只记录了偏差诊断，校正方法的效果待对照实验验证。
+
+**实现与工程问题**　[奖励适配器](../../src/rewards/verl_math.py) 按 attention mask 取生成 token，依照长度和 EOS 判断截断，复用原数值验证器。WSL 的 CUDA IPC 首次回传权重时出现无效句柄，改用 [verl 平台扩展](../../src/rollout/verl_shm.py) 选择主机共享内存。576 MiB 的分桶可容纳完整 FP32 词嵌入。另一次预检因将 Adam 状态卸载到主存触发 Ray 内存回收，修正后状态留在 GPU、参考模型用 bf16、vLLM 显存比例设为 0.17。详见下方成本账本。
+
+**STAR 复盘**　在 16 GiB 单卡与约 16 GiB WSL 主存上验证工具链，先用两轮短任务排查通信与内存问题。随后用原始 128 题顺序执行 32 轮，核验 2,024 条实际输出、64 次 AdamW 调用和 32 次聚合日志。导出的 290 个张量中 237 个 BF16 张量与 Initial 字节不同，CPU 回载前向结果有限。Val-500 的 44 题转对与 43 题转错对应净增 1 题，精确双侧 McNemar p=1.000。
+
+**面试追问：一次采样等于一次权重变化吗？**　每轮训练有两个 epoch。[AdamW 后置钩子](../../src/algos/verl_optimizer.py) 实测 64 次调用，其中前两次学习率为零。后续 62 次学习率为正，权重变化另由导出张量核验。每轮损失为聚合值，按累计优化步上报。该结果支持单卡端到端训练可复现，单个种子的分数变化不足以判断算法增益。
+
 ### 2026-12-18　E7 奖励建模与候选选择
 
 [训练和评测记录](e7_reward_reranking.yaml) · [训练配置](../../configs/reward_gsm8k_seed42.yaml) · [排序实现](../../src/eval/reranking.py)
@@ -202,6 +246,10 @@ flowchart LR
 
 | 环节 / 方法 | 样本量 & 步数 | 采样 / 预计算耗时 | 训练计算 / 端到端耗时 | 训练输入 / 监督 Token | 丢弃或零方差 Token（完整入账） | 峰值显存 (Alloc / Resv) |
 | --- | --- | --- | --- | --- | --- | --- |
+| E8 两次失败预检 | 首次 0 条已评分，第二次 32 条 | 180.3 s + 172.4 s | 独立记录 | 已核实 8,851 token | 已计入预检 | 未取得可靠峰值 |
+| E8 两轮 GPU 预检 | 64 条训练 + 8 条验证 | 合计 145.8 s | 含导出与验证 | 21,497 + 2,523 token | 单列成本 | Actor 9.36 / 11.71 GiB |
+| E8 正式短程 | 128 题 × 8 / 64 次优化器调用 | 生成 207.2 s，old 63.1 s，ref 73.0 s | Actor 更新 380.5 s，权重回传 31.8 s，32 轮合计 758.7 s | 训练生成 321,908 token | 35 个零方差组共 96,819 token | Actor 9.36 / 11.73 GiB |
+| E8 同后端验证 | 500 题 × 2 | 末次验证 100.6 s | 全流程含两次验证和启动共 1,042.3 s | 验证生成 293,233 token | 含 36 条截断 | 未单列 |
 | E7 原配对 RM | 3,697 对 / 463 步 | 复用共享池 | 训练 271.0 s / 274.4 s | 输入 2,997,326 | 无新增生成 | 8.72 / 9.05 GiB |
 | E7 数值错解优先 RM | 3,697 对 / 463 步 | 复用共享池 | 训练 264.7 s / 270.7 s | 输入 2,986,255 | 无新增生成 | 8.72 / 9.05 GiB |
 | E7 排序 | 2×500×8 候选 | 复用 2,439,677 生成 token | 打分 269.7 s / 278.4 s | 四个模型各前向 3,262,869 token | 全部候选均计费，含无效回答 | LM 5.84 / 6.94，RM 2.34 / 2.45 GiB |

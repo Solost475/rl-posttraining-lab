@@ -1,0 +1,188 @@
+stage: E8
+date: '2026-12-18'
+algorithm: GRPO-verl
+run_id: 1d07uj45
+analysis_author: assistant
+objective: 单卡使用 verl 官方入口、Ray、vLLM 和项目验证器训练 GRPO，验证真实优化、权重回传与同后端 Val-500。
+environment:
+  path: configs/verl-requirements.txt
+  sha256: 4860e6d8491de71ac56aa5cc7de3038e4deeccb941f3443fa3230185d23b6ed8
+config:
+  path: configs/verl_grpo_gsm8k_seed42.yaml
+  sha256: 4399e50945a12b03993b10a52f8766839ad2240d74359b82fff4b74098f0f931
+seed: 42
+initial_revision: 7ae557604adf67be50417f59c2c2f167def9a775
+validation_sha256: 0828636e5fe1c20ad937396f2241ab2cefa23ac1d0be931be0274d5601cddb14
+artifacts:
+  training.json:
+    path: outputs/e8/grpo-y7elog20/training.json
+    sha256: 3a60eb0959d088aa4f47577e8df8c58b004801bbff2ec09d14a91e7df358d333
+  metrics.jsonl:
+    path: outputs/e8/grpo-y7elog20/metrics.jsonl
+    sha256: 08b327ecd769ccd4ae45f570a41fb6f506ee6055dfd9523b349dfde12461a08d
+  samples.jsonl:
+    path: outputs/e8/grpo-y7elog20/samples.jsonl
+    sha256: 8c5b44158dab514c9948a1ea6a207529aa70d872a2de96a9a379b9f5f62240a0
+  optimizer.jsonl:
+    path: outputs/e8/grpo-y7elog20/optimizer.jsonl
+    sha256: f0785f0e036bf8e6659c35cdfa032fb91767a54027c8de6d3400526ebdeb7d29
+  preparation.json:
+    path: outputs/e8/grpo-y7elog20/preparation.json
+    sha256: d7acd7749b1eff4d33b1185fe0d64597848fb101939b6bd70418191e75588db3
+checkpoint: checkpoints/global_step_32/actor/huggingface
+files_sha256:
+  model.safetensors.index.json: a42d19e19132eb00c61f29781115e432e761dbcf61f5397fc40bcf9d1dbc43eb
+  chat_template.jinja: cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f
+  config.json: f6288656b5fa7889b4afcb6c0aab8c31f91b824409fb76ec400a75f295a28365
+  generation_config.json: 5f4f6c1e516e068f5e274464d89fcbdf8139d18695556d4d965c56b7ebbb4235
+  tokenizer.json: 3fd169731d2cbde95e10bf356d66d5997fd885dd8dbb6fb4684da3f23b2585d8
+  tokenizer_config.json: 1cc816812993bff176eb4f7495433b736f06fba9b6e7b05cac7b4a1780650c95
+  model-00001-of-00001.safetensors: a9f4ea99013bf1dd553a55e241d671d8457bbab0e1a4d82f0df067275f621d49
+train:
+  examples: 1024
+  correct: 488
+  accuracy: 0.4765625
+  tokens: 321908
+  outcomes:
+    correct: 488
+    incorrect: 427
+    format_failure: 23
+    parse_failure: 5
+    truncated: 81
+before:
+  examples: 500
+  correct: 312
+  accuracy: 0.624
+  tokens: 146932
+  outcomes:
+    correct: 312
+    incorrect: 162
+    format_failure: 7
+    parse_failure: 2
+    truncated: 17
+  correct_by_initial_difficulty:
+    easy: 117
+    medium: 121
+    hard: 74
+after:
+  examples: 500
+  correct: 313
+  accuracy: 0.626
+  tokens: 146301
+  outcomes:
+    correct: 313
+    incorrect: 164
+    format_failure: 1
+    parse_failure: 3
+    truncated: 19
+  correct_by_initial_difficulty:
+    easy: 115
+    medium: 122
+    hard: 76
+paired:
+  improved: 44
+  regressed: 43
+  delta_pp: 0.2
+  mcnemar_p: 0.9999999999999531
+optimizer_steps: 64
+nonzero_lr_steps: 62
+elapsed_seconds: 1042.34563307
+peak_actor_gib:
+  allocated: 9.359336853027344
+  reserved: 11.7265625
+training_seconds:
+  step: 758.6605
+  gen: 207.1929
+  ref: 72.9921
+  old_log_prob: 63.1265
+  adv: 1.1069
+  update_actor: 380.4868
+  update_weights: 31.7948
+  save_checkpoint: 1.6148
+  testing: 100.5616
+mean_by_8_rollouts:
+  critic/score/mean:
+  - 0.5273438
+  - 0.4726562
+  - 0.453125
+  - 0.453125
+  actor/entropy:
+  - 0.2630832
+  - 0.2880612
+  - 0.2443011
+  - 0.2783924
+  actor/grad_norm:
+  - 1.9062776
+  - 1.896249
+  - 1.6588611
+  - 1.8994188
+  actor/kl_loss:
+  - 0.0009127
+  - 0.0030513
+  - 0.0036374
+  - 0.0042355
+  actor/pg_clipfrac:
+  - 0.0006195
+  - 0.0006799
+  - 0.0004684
+  - 0.0005131
+  rollout_corr/k3_kl:
+  - 0.0004791
+  - 0.0005189
+  - 0.0004979
+  - 0.0005464
+  response_length/mean:
+  - 308.9296875
+  - 328.5859375
+  - 309.4296875
+  - 310.5078125
+failed_and_smoke:
+- summary:
+    path: outputs/e8/smoke-6va1ub92/training.json
+    sha256: 7c7b6cbf69b449d7b38e1eda4d9060406d380c34bd35e4918f950011855ef6a4
+  reason: WSL CUDA IPC 传递权重时无效句柄，首轮采样前中止。
+  seconds: 180.25284586399994
+  scored_samples: 0
+  scored_tokens: 0
+- summary:
+    path: outputs/e8/smoke-d7un3kwf/training.json
+    sha256: 86689377d3f011aa1abc348fac94d042ebc3219116e5d5e3f63300f2fcc34388
+  reason: 共享内存同步成功后主存占用超过 Ray 阈值。
+  seconds: 172.38217829300038
+  scored_samples: 32
+  scored_tokens: 8851
+- summary:
+    path: outputs/e8/smoke-m1pu6_qo/training.json
+    sha256: 5e663640f93422c3b10d3c0e5dca6f96ebdaec51d4133cd7d50e5530525a3ac8
+  reason: 优化器状态驻留显卡、参考权重 bf16，完成两轮和八题验证。
+  seconds: 145.8084686660004
+  scored_samples: 72
+  scored_tokens: 24020
+zero_variance_train_tokens: 96819
+group_correct_histogram:
+  0: 24
+  1: 9
+  2: 15
+  3: 8
+  4: 14
+  5: 17
+  6: 14
+  7: 16
+  8: 11
+rollout_tokens_per_generation_second: 1553.66
+rollout_corr_k3_mean: 0.0005105906629978563
+observations:
+- 训练前后各 500 题，vLLM 贪心从 312/500 到 313/500。44 题转对，43 题转错，净变化 +0.20 个百分点，精确双侧 McNemar p=1。
+- 训练用 128 题 × 8 条，32 轮计 64 次 AdamW.step，其中 62 次学习率大于零。每轮一次聚合损失，日志按真实累计优化步对齐。
+- 使用单卡 FSDP 接口，world size=1 运行在 NO_SHARD 模式。主权重 FP32、参考策略及生成权重 bf16，使用 SDPA 和 vLLM eager，按逐序列均值聚合，KL 系数 0.02。
+- 复核训练题顺序与历史 GRPO 前 128 题一致。所有 1024 条训练样本和 1000 条验证样本均用项目验证器重新计分，逐轮成本及验证准确率一致。
+- 导出 BF16 模型与 Initial 的 290 个同形状同类型张量中，237 个原始字节发生变化。使用主环境的 Transformers 在 CPU 重新加载全部权重，缺失、额外、形状异常键各 0，试算 logits 有限。
+- 私有 Forge 完成状态与本地训练摘要哈希一致，32 条按轮记录的损失与真实累计优化步都通过回读。
+hypotheses_pending_verification:
+- 训练时长、标准差估计、采样后端和推理精度都可能影响结果，单独因素的贡献待验证。
+limitations:
+- 单种子、32 轮短程实验，主线为 925 轮。vLLM 的基线为本次第 0 步的同后端贪心评测。
+- 峰值显存是 verl 的 actor 进程指标。训练步耗时含权重同步与末步保存，总耗时另含框架初始化、训练前后验证与退出。
+- 前两次优化器调用处于零学习率预热。训练时按一张卡记录，显存为 Actor 统计，未覆盖其他进程占用。
+next_actions: []
+owner_causal_conclusions: []

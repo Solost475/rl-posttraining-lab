@@ -1,0 +1,120 @@
+# E8：独立的单卡框架迁移实验，起点、题目调度、验证器与 GRPO 主线一致。
+defaults:
+  - ppo_trainer
+  - _self_
+
+data:
+  seed: 42
+  shuffle: false  # 数据导出时已按项目 seed 排序
+  train_batch_size: 4
+  val_batch_size: 32
+  max_prompt_length: 512
+  max_response_length: 512
+  dataloader_num_workers: 0
+  filter_overlong_prompts: false
+
+actor_rollout_ref:
+  model:
+    use_remove_padding: false
+    use_fused_kernels: false
+    override_config:
+      attn_implementation: sdpa
+  actor:
+    strategy: fsdp
+    ppo_mini_batch_size: 4
+    ppo_micro_batch_size_per_gpu: 1
+    use_dynamic_bsz: false
+    ppo_epochs: 2
+    clip_ratio: 0.2
+    loss_agg_mode: seq-mean-token-mean
+    use_kl_loss: true
+    kl_loss_coef: 0.02
+    kl_loss_type: low_var_kl
+    use_torch_compile: false
+    optim:
+      optimizer_impl: algos.verl_optimizer
+      optimizer: LoggedAdamW
+      lr: 1.0e-6
+      lr_warmup_steps_ratio: 0.05
+      lr_scheduler_type: cosine
+      override_optimizer_config:
+        foreach: false
+    fsdp_config:
+      use_torch_compile: false
+      model_dtype: fp32
+      # WSL 只有约 16 GiB 主存，Adam 状态留在 GPU 避免 Ray 触发主存回收。
+      optimizer_offload: false
+    checkpoint:
+      save_contents: [hf_model]
+  ref:
+    log_prob_micro_batch_size_per_gpu: 1
+    log_prob_use_dynamic_bsz: false
+    fsdp_config:
+      param_offload: false
+      model_dtype: bf16
+      use_torch_compile: false
+  rollout:
+    name: vllm
+    seed: 42
+    n: 8
+    temperature: 1.0
+    top_p: 1.0
+    top_k: -1  # vLLM 的全词表采样约定
+    log_prob_micro_batch_size_per_gpu: 1
+    log_prob_use_dynamic_bsz: false
+    tensor_model_parallel_size: 1
+    gpu_memory_utilization: 0.17
+    max_model_len: 1024
+    max_num_seqs: 32
+    max_num_batched_tokens: 1024
+    enforce_eager: true
+    agent:
+      num_workers: 1
+    checkpoint_engine:
+      # 容纳完整 FP32 词嵌入；过大的单张量会绕开共享内存回退到 CUDA IPC。
+      update_weights_bucket_megabytes: 576
+    val_kwargs:
+      do_sample: false
+      temperature: 0.0
+      n: 1
+    engine_kwargs:
+      vllm:
+        generation_config: vllm
+        kernel_config:
+          enable_flashinfer_autotune: false
+algorithm:
+  adv_estimator: grpo
+  norm_adv_by_std_in_grpo: true
+  use_kl_in_reward: false
+critic:
+  enable: false
+reward:
+  num_workers: 1
+  reward_manager:
+    source: importlib
+    name: MathRewardManager
+    module:
+      path: pkg://rewards.verl_math
+trainer:
+  project_name: rl-posttraining-lab
+  experiment_name: E8-GRPO-verl-gsm8k-ts42
+  logger: [console, file]
+  nnodes: 1
+  n_gpus_per_node: 1
+  total_epochs: 1
+  total_training_steps: 32
+  val_before_train: true
+  test_freq: 32
+  save_freq: 32
+  resume_mode: disable
+  balance_batch: false
+transfer_queue:
+  backend:
+    SimpleStorage:
+      num_data_storage_units: 1
+ray_kwargs:
+  ray_init:
+    num_cpus: 8
+    num_gpus: 1
+    include_dashboard: false
+    object_store_memory: 536870912

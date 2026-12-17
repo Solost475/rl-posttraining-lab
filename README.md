@@ -2,7 +2,7 @@
 
 在单张 **NVIDIA RTX 5070 Ti（16GB）** 上，从同一个 **Qwen2.5-0.5B-Instruct**（Initial，固定 commit `7ae55760`）出发，用原生 PyTorch 比较数学推理后训练方法。11 组原始模型完成了 GSM8K 验证集、官方测试集和 MATH-500 三基准评测。2026-12-12 完成了 DAPO 与 DAPO-KL 的旧策略快照修复重跑（`DAPO v2` / `DAPO-KL v2`）及验证集复核，2026-12-17 补齐了两组修复版的 E6 `--final` 双盲评测（共 13 组 Val-500 + 26 次 `--final` 终评，全部协议指纹一致）。在线 RL 各生成 29,600 条回答，实际 token 数和训练时间按运行记录。
 
-> **协作与透明度说明**：本项目采用 **AI 白盒实现 + 带读模式**（见 [AGENTS.md](AGENTS.md)）——E0–E6 核心算法由 AI 助手以带中文注释的原生 PyTorch 编写，E7 使用 TRL RewardTrainer，配有离线测试与显式 GPU 集成检查；研究问题设计、公平预算对齐、验证器人工核对与实验决策由项目负责人主导。所有结果均来自本地不可变 JSON/JSONL，并同步至私有 Forge（W&B 协议）项目。
+> **协作与透明度说明**：本项目采用 **AI 白盒实现 + 带读模式**（见 [AGENTS.md](AGENTS.md)）——E0–E6 核心算法由 AI 助手以带中文注释的原生 PyTorch 编写，E7 使用 TRL RewardTrainer，E8 使用 verl 和 vLLM，配有离线测试与显式 GPU 集成检查；研究问题设计、公平预算对齐、验证器人工核对与实验决策由项目负责人主导。所有结果均来自本地不可变 JSON/JSONL，并同步至私有 Forge（W&B 协议）项目。
 
 ---
 
@@ -18,6 +18,17 @@
 | GRPO | 8 | 61.10% | 76.80% | 63.20% | 73.80% | 71.60% | 88.20% |
 
 复用冻结 Val-500 的两份 500×8 候选，对每题穷举所有 N 子集后取均值。GRPO 八选一中原配对 RM 选回投票答错的 28 题，同时错失 43 题，净少 15 题（双侧 McNemar p=0.0959）。Pass@N 衡量覆盖率，只有评分阶段使用标准答案。[实验解读与全部 N](reports/notes/learning_notes.md)
+
+## E8　单卡 verl + vLLM GRPO
+
+在一张 16 GB RTX 5070 Ti 上通过 `verl.trainer.main_ppo` 完成 32 轮 GRPO。使用 Ray、单卡 FSDP（NO_SHARD）、vLLM 和原有数学验证器。128 道训练题的次序与主线前 128 题一致，共生成 1,024 条、321,908 token。AdamW 调用 64 次，前两次学习率为零。训练阶段用时 12.64 分钟，含初始化与两次验证共 17.37 分钟。
+
+| 同一 vLLM 贪心协议 | Val-500 | Easy /122 | Medium /157 | Hard /221 | 格式失败 | 截断 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 初始模型 | 312（62.4%） | 117 | 121 | 74 | 7 | 17 |
+| 第 32 轮 | 313（62.6%） | 115 | 122 | 76 | 1 | 19 |
+
+44 题转对、43 题转错（双侧 McNemar p=1.000）。本次短程实验验证了生成、更新、权重回传、导出与模型回载；效果比较使用本次 vLLM 起点。历史 925 轮 HF 实验按原协议单独报告。[E8 验收记录](reports/notes/e8_verl_grpo.yaml)
 
 ## DAPO 旧策略快照修复后的三基准验证结果（v2）
 
@@ -214,6 +225,20 @@ uv run --locked python scripts/train_reward.py --variant mixed --pool-summary "$
 uv run --locked python scripts/train_reward.py --variant numeric --pool-summary "${POOL_SUMMARY:?}"
 uv run --locked python scripts/evaluate_reranking.py --mixed-run "${MIXED_RUN:?}" --numeric-run "${NUMERIC_RUN:?}"
 ```
+
+### 复现 E8
+
+主环境先按上文准备 Initial 和 GSM8K 训练划分。E8 从主环境启动，Ray、verl 和 vLLM 安装到单独的 Python 3.12 环境，以隔离两套 PyTorch / Transformers 版本。[环境锁定](configs/verl-requirements.txt) · [训练配置](configs/verl_grpo_gsm8k_seed42.yaml)
+
+```bash
+uv venv --python 3.12.15 outputs/env-verl
+uv pip install --python outputs/env-verl/bin/python -r configs/verl-requirements.txt
+uv pip check --python outputs/env-verl/bin/python
+uv run --locked python scripts/train_verl.py --max-steps 2 --no-track
+uv run --locked python scripts/train_verl.py --no-track
+```
+
+两轮预检含 8 题验证。第二条训练命令使用 32 轮及训练前后各 500 题验证，保存到独立的 `outputs/e8/grpo-*/`。有权限使用私有 Forge 时可移除 `--no-track`。按 `metrics.jsonl` 查看逐轮损失与耗时，按 `optimizer.jsonl` 查看实际 AdamW 更新及学习率，按 `samples.jsonl` 核验生成和截断成本。末轮 Hugging Face 权重保存在 `checkpoints/global_step_32/actor/huggingface/`。
 
 ## 已知局限与后续可选扩展
 
