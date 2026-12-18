@@ -28,7 +28,7 @@
 
 ## 当前任务与阶段
 
-**2026-12-18　E8 正式训练进行中**　[925 轮正式运行](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/2fj60rxu) 已从共同 Initial 启动，训练和两次完整验证待验收。此前 32 轮仅完成流程预检。
+**2026-12-18　E8 正式训练进行中**　首次尝试在第 19 轮失去 Ray 心跳，已切换到本机回环通信并从共同 Initial 重启。[925 轮与前后两次完整验证](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/39uvtqt4) 待验收。此前 32 轮仅完成流程预检。
 
 **2026-12-18　E7 与 E8 短程预检**　[E7](reports/notes/e7_reward_reranking.yaml) 两个 TRL 奖励模型完成训练及 N=1/2/4/8 排序。GRPO 八选一的投票为 76.8%，原配对 RM 为 73.8%。[E8](reports/notes/e8_verl_grpo.yaml) 完成单卡 verl + vLLM GRPO 32 轮、64 次 AdamW 调用，训练前后 vLLM Val-500 贪心为 62.4% → 62.6%。数据和统计口径独立于 E6。
 
@@ -974,4 +974,10 @@ GPU 检查实际使用：
 - **口径更正**　此前 32 轮只覆盖主线生成预算的 3.46%，保留为短程预检。正式运行从原始 Initial 重新初始化，保留完整学习率调度。指定 `--full` 时，[启动器](scripts/train_verl.py) 从 [原生 GRPO 配置](configs/grpo_gsm8k_seed42.yaml) 读取总轮数和保存间隔，核对训练种子、组大小、每轮题数、回答上限和更新次数。仅用 `--max-steps` 时使用 8 题预检范围。
 - **执行**　北京时间 10:47:41，`uv run --locked --offline python scripts/train_verl.py --full`，tmux 会话 `e8full`，队列 `outputs/e8full-zwzjs0w2/events.jsonl`，实验目录 `outputs/e8/grpo-full-q_gvt5_h`，私有 Forge `2fj60rxu`。已核对 3,700 题及顺序、500 题验证划分与模型版本，配置实读 925 轮、46 轮预热，保存间隔 150 轮。
 - **验收条件**　完成 925 轮、29,600 个训练回答、1,850 次真实 AdamW 调用。核对每轮生成和计分、累计优化器步、非有限值、首末 Val-500 配对结果、权重文件及云端历史。按实际日志记录成本，另计预检。新增预算回归后本地 487 项测试通过、5 个可选 GPU 测试跳过，Ruff 和格式检查通过。
-- **起点评测**　本次训练前 vLLM 贪心答对 319/500（63.8%），与 32 轮预检的初始 312/500 相比有 25 题转对、18 题转错。已核对模型版本、种子、题目与顺序、模板和验证器指纹。对比末轮时采用本次的 319 题基线，同时披露跨运行波动。
+- **起点评测**　本次训练前 vLLM 贪心答对 319/500（63.8%），与 32 轮预检的初始 312/500 相比有 25 题转对、18 题转错。已核对模型版本、种子、题目与顺序、模板和验证器指纹。跨运行存在波动，每次运行使用自己的训练前评测作为基线。
+
+### 2026-12-18　E8 单机 Ray 通信修复
+
+- **中断与成本**　[首次运行](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/2fj60rxu) 的 GCS 日志记录所选网卡地址发生心跳超时，进程于 11:00:47 退出。本地有 18 轮完整指标，第 19 轮已生成且调用优化器。共计 608 条训练回答、197,817 token，500 条验证回答、146,197 token，38 次 AdamW 调用，耗时 731.8 秒。Forge 已核对 18 行聚合记录和摘要哈希。
+- **修复与复核**　[训练子进程](scripts/train_verl.py) 使用本机回环通信。独立 Ray 启动检查确认 GCS 和 worker 均使用 `127.0.0.1`。Ruff 与格式检查通过，CPU 套件 487 项通过、5 项可选 GPU 测试跳过。重新执行 `--full`，按上述完整预算和本次第 0 轮验证验收。
+- **重启**　一次 Forge 握手超时发生在启动训练之前，生成量为 0。延长 SDK 启动和请求超时后，11:09:04 从 Initial 重新执行，私有 Forge `39uvtqt4`，队列 `outputs/e8local-vkyhmkz_/events.jsonl`，实验目录 `outputs/e8/grpo-full-o230av1g`。已核对正式进程 GCS 回环地址。训练和验证两份 Parquet 与首次正式尝试逐字节相同，3,700 道训练题与历史 GRPO 全程题序一致。

@@ -272,6 +272,12 @@ def main() -> None:
         "TOKENIZERS_PARALLELISM": "false",
         "HF_HUB_OFFLINE": "1",
         "RAY_USAGE_STATS_ENABLED": "0",
+        # 单机训练只走回环。Ray 2.61 在 Linux 上也用此开关选择回环地址，
+        # 直接传 _node_ip_address=127.0.0.1 反而会重新探测默认网卡。
+        "RAY_ENABLE_WINDOWS_OR_OSX_CLUSTER": "0",
+        "VLLM_HOST_IP": "127.0.0.1",
+        "GLOO_SOCKET_IFNAME": "lo",
+        "NCCL_SOCKET_IFNAME": "=lo",
         "VLLM_NO_USAGE_STATS": "1",
         "OMP_NUM_THREADS": "2",
         "OPENBLAS_NUM_THREADS": "1",

@@ -12,6 +12,12 @@
 > - 验证集 8 张（`scripts/make_report.py`）：`overall_accuracy_vs_passk.png`、`difficulty_stratified_accuracy.png`、`outcomes_and_length.png`、`initial_pass_at_k.png`、`dpo_training_dynamics.png`、`grpo_training_dynamics.png`、`ppo_training_dynamics.png`、`dapo_training_dynamics.png`；
 > - E6 终评 4 张（`scripts/make_final_report.py`）：`final_gsm8k_val_vs_test.png`、`final_math500_accuracy.png`、`final_math500_by_level.png`、`final_generalization_scatter.png`。
 
+### 2026-12-18　E8 单卡框架迁移（925 轮正式实验进行中）
+
+**通信排障**　首次正式训练在第 19 轮出现 Ray GCS 连接超时。对照 Ray 的节点注册与心跳日志，GCS 进程还在运行，启动时选中的网卡地址已消失。单机训练的 Ray 和 vLLM 改用 `127.0.0.1`，Gloo 与 NCCL 使用 `lo`，Forge 由父进程独立连接。Ray 2.61 会把显式传入的 `_node_ip_address=127.0.0.1` 重新解析到默认网卡，[启动器](../../scripts/train_verl.py) 通过关闭多机模式选择回环，并以实际节点注册信息复核。
+
+**面试追问：为什么有 18 行训练损失，却记录了 38 次优化器调用？**　每轮两次优化，调用钩子先于整轮指标写入。第 19 轮已生成并调用两次 AdamW，随后失去心跳。成本按 608 条实际训练回答和 38 次调用统计，训练曲线只保留 18 个完整点。重新训练从 Initial 开始，单独计算前后变化。
+
 ### 2026-12-18　E8 单卡框架迁移（32 轮流程预检）
 
 [训练配置](../../configs/verl_grpo_gsm8k_seed42.yaml) · [E8 运行记录](e8_verl_grpo.yaml) · [启动与验收](../../scripts/train_verl.py)
@@ -250,6 +256,7 @@ flowchart LR
 | E8 两轮 GPU 预检 | 64 条训练 + 8 条验证 | 合计 145.8 s | 含导出与验证 | 21,497 + 2,523 token | 单列成本 | Actor 9.36 / 11.71 GiB |
 | E8 32 轮预检 | 128 题 × 8 / 64 次优化器调用 | 生成 207.2 s，old 63.1 s，ref 73.0 s | Actor 更新 380.5 s，权重回传 31.8 s，32 轮合计 758.7 s | 训练生成 321,908 token | 35 个零方差组共 96,819 token | Actor 9.36 / 11.73 GiB |
 | E8 32 轮预检同后端验证 | 500 题 × 2 | 末次验证 100.6 s | 全流程含两次验证和启动共 1,042.3 s | 验证生成 293,233 token | 含 36 条截断 | 未单列 |
+| E8 首次正式运行中断（2fj60rxu） | 76 题 × 8 / 38 次 AdamW 调用 | 18 轮完整指标，第 19 轮失去 Ray 心跳 | 含启动和验证共 731.8 s | 训练 197,817 + 验证 146,197 token | 22 个零方差组共 61,663 token | 前 18 轮 Actor 9.36 / 11.68 GiB |
 | E7 原配对 RM | 3,697 对 / 463 步 | 复用共享池 | 训练 271.0 s / 274.4 s | 输入 2,997,326 | 无新增生成 | 8.72 / 9.05 GiB |
 | E7 数值错解优先 RM | 3,697 对 / 463 步 | 复用共享池 | 训练 264.7 s / 270.7 s | 输入 2,986,255 | 无新增生成 | 8.72 / 9.05 GiB |
 | E7 排序 | 2×500×8 候选 | 复用 2,439,677 生成 token | 打分 269.7 s / 278.4 s | 四个模型各前向 3,262,869 token | 全部候选均计费，含无效回答 | LM 5.84 / 6.94，RM 2.34 / 2.45 GiB |
