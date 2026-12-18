@@ -29,10 +29,49 @@ from rollout.hf_backend import read_initial_manifest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def prepare(
-    run: Path, config: Path, steps: int, provisional: bool
-) -> tuple[Path, dict]:
-    options = yaml.safe_load(config.read_text())
+def training_plan(
+    config: Path, *, full: bool, max_steps: int | None
+) -> tuple[dict, str]:
+    """正式运行从原生 GRPO 配置读取预算。预检与短程实验保留各自的评测范围。"""
+    settings = yaml.safe_load(config.read_text())
+    trainer = settings["trainer"]
+    if full:
+        main = yaml.safe_load((ROOT / "configs/grpo_gsm8k_seed42.yaml").read_text())
+        data = settings["data"]
+        rollout = settings["actor_rollout_ref"]["rollout"]
+        actor = settings["actor_rollout_ref"]["actor"]
+        if (
+            data["seed"] != main["training_seed"]
+            or rollout["seed"] != main["training_seed"]
+            or data["train_batch_size"] != main["prompts_per_step"]
+            or rollout["n"] != main["group_size"]
+            or data["max_response_length"] != main["max_new_tokens"]
+            or actor["ppo_mini_batch_size"] != main["prompts_per_step"]
+            or actor["ppo_epochs"] != main["num_iterations"]
+        ):
+            raise ValueError("E8 sampling or update budget differs from GRPO")
+        steps = main["rollout_steps"]
+        trainer.update(
+            total_training_steps=steps,
+            save_freq=main["checkpoint_every_steps"],
+            test_freq=steps,
+            val_before_train=True,
+        )
+        return settings, "full"
+    if max_steps is not None:
+        trainer.update(
+            total_training_steps=max_steps,
+            save_freq=max_steps,
+            test_freq=max_steps,
+            val_before_train=False,
+        )
+        return settings, "smoke"
+    return settings, "pilot"
+
+
+def prepare(run: Path, config: Path, options: dict, scope: str) -> tuple[Path, dict]:
+    steps = options["trainer"]["total_training_steps"]
+    provisional = scope == "smoke"
     base = load_evaluation_config(ROOT / "configs/eval_gsm8k.yaml")
     initial = read_initial_manifest(base.model_manifest)
     model = Path(initial["local_path"])
@@ -75,6 +114,7 @@ def prepare(
         pq.write_table(pa.Table.from_pylist(records), run / (split + ".parquet"))
     meta = {
         "stage": "E8",
+        "scope": scope,
         "algorithm": "GRPO-verl",
         "provisional": provisional,
         "training_seed": seed,
@@ -194,7 +234,13 @@ def main() -> None:
     )
     parser.add_argument("--env", type=Path, default=ROOT / "outputs/env-verl")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/e8")
-    parser.add_argument(
+    schedule = parser.add_mutually_exclusive_group()
+    schedule.add_argument(
+        "--full",
+        action="store_true",
+        help="Train from Initial on the main GRPO budget and validate all 500 questions before and after.",
+    )
+    schedule.add_argument(
         "--max-steps", type=int, help="Provisional training with 8 validation questions"
     )
     parser.add_argument("--no-track", action="store_true")
@@ -203,15 +249,12 @@ def main() -> None:
     venv = args.env.resolve()
     target = args.output_dir.resolve()
     target.mkdir(parents=True, exist_ok=True)
-    provisional = args.max_steps is not None
-    run = Path(mkdtemp(dir=target, prefix="smoke-" if provisional else "grpo-"))
+    options, scope = training_plan(config, full=args.full, max_steps=args.max_steps)
+    run = Path(mkdtemp(dir=target, prefix=f"grpo-{scope}-"))
     print("E8 directory", run, flush=True)
-    steps = (
-        args.max_steps
-        if provisional
-        else yaml.safe_load(config.read_text())["trainer"]["total_training_steps"]
-    )
-    model, meta = prepare(run, config, steps, provisional)
+    model, meta = prepare(run, config, options, scope)
+    steps = meta["steps"]
+    trainer = options["trainer"]
     actor = meta["settings"]["actor_rollout_ref"]["actor"]
     bsz = meta["settings"]["data"]["train_batch_size"]
     group_size = meta["settings"]["actor_rollout_ref"]["rollout"]["n"]
@@ -252,14 +295,13 @@ def main() -> None:
         f"actor_rollout_ref.model.path={model}",
         f"trainer.default_local_dir={run}/checkpoints",
         f"trainer.total_training_steps={steps}",
-        f"trainer.save_freq={steps}",
-        f"trainer.test_freq={steps}",
+        f"trainer.save_freq={trainer['save_freq']}",
+        f"trainer.test_freq={trainer['test_freq']}",
+        f"trainer.val_before_train={str(trainer['val_before_train']).lower()}",
         f"trainer.validation_data_dir={run}/validation",
         f"trainer.rollout_data_dir={run}/rollouts",
         f"hydra.run.dir={run}/hydra",
     ]
-    if provisional:
-        cmd.append("trainer.val_before_train=false")
     (run / "preparation.json").write_text(json.dumps(meta, indent=2))
     tracker = None
     if not args.no_track:

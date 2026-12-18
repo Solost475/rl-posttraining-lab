@@ -6,7 +6,28 @@ from unittest.mock import Mock
 
 import pytest
 
-from scripts.train_verl import log_steps, verify_run
+from scripts.train_verl import ROOT, log_steps, training_plan, verify_run
+
+
+def test_full_verl_budget_preserves_both_complete_validation_rounds() -> None:
+    config = ROOT / "configs/verl_grpo_gsm8k_seed42.yaml"
+    settings, scope = training_plan(config, full=True, max_steps=None)
+    trainer = settings["trainer"]
+    assert scope == "full"
+    assert trainer["val_before_train"]
+    assert trainer["test_freq"] == trainer["total_training_steps"] == 925
+    assert trainer["save_freq"] == 150
+    assert (
+        925
+        * settings["data"]["train_batch_size"]
+        * settings["actor_rollout_ref"]["rollout"]["n"]
+        == 29_600
+    )
+    assert 925 * settings["actor_rollout_ref"]["actor"]["ppo_epochs"] == 1850
+    pilot, scope = training_plan(config, full=False, max_steps=None)
+    assert scope == "pilot" and pilot["trainer"]["total_training_steps"] == 32
+    smoke, scope = training_plan(config, full=False, max_steps=2)
+    assert scope == "smoke" and not smoke["trainer"]["val_before_train"]
 
 
 def test_verl_keeps_optimizer_and_rollout_steps_separate(tmp_path: Path) -> None:

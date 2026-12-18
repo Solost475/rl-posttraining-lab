@@ -21,6 +21,10 @@
 
 ## E8　单卡 verl + vLLM GRPO
 
+正式实验使用 `--full`，按原生 GRPO 主线预算从 Initial 训练 925 轮（3,700 题 × 8 条），结果待验收。
+
+### 32 轮流程预检
+
 在一张 16 GB RTX 5070 Ti 上通过 `verl.trainer.main_ppo` 完成 32 轮 GRPO。使用 Ray、单卡 FSDP（NO_SHARD）、vLLM 和原有数学验证器。128 道训练题的次序与主线前 128 题一致，共生成 1,024 条、321,908 token。AdamW 调用 64 次，前两次学习率为零。训练阶段用时 12.64 分钟，含初始化与两次验证共 17.37 分钟。
 
 | 同一 vLLM 贪心协议 | Val-500 | Easy /122 | Medium /157 | Hard /221 | 格式失败 | 截断 |
@@ -235,10 +239,11 @@ uv venv --python 3.12.15 outputs/env-verl
 uv pip install --python outputs/env-verl/bin/python -r configs/verl-requirements.txt
 uv pip check --python outputs/env-verl/bin/python
 uv run --locked python scripts/train_verl.py --max-steps 2 --no-track
-uv run --locked python scripts/train_verl.py --no-track
+uv run --locked python scripts/train_verl.py --no-track         # 32 轮预检
+uv run --locked python scripts/train_verl.py --full --no-track  # 925 轮正式实验
 ```
 
-两轮预检含 8 题验证。第二条训练命令使用 32 轮及训练前后各 500 题验证，保存到独立的 `outputs/e8/grpo-*/`。有权限使用私有 Forge 时可移除 `--no-track`。按 `metrics.jsonl` 查看逐轮损失与耗时，按 `optimizer.jsonl` 查看实际 AdamW 更新及学习率，按 `samples.jsonl` 核验生成和截断成本。末轮 Hugging Face 权重保存在 `checkpoints/global_step_32/actor/huggingface/`。
+三条训练命令按需选择。两轮预检含 8 题验证。32 轮预检与 925 轮正式实验均从 Initial 开始，训练前后各验证 500 题，保存到独立的 `outputs/e8/grpo-*/`。有权限使用私有 Forge 时可移除 `--no-track`。按 `metrics.jsonl` 查看逐轮损失与耗时，按 `optimizer.jsonl` 查看实际 AdamW 更新及学习率，按 `samples.jsonl` 核验生成和截断成本。正式实验每 150 轮导出一次权重，末轮在 `checkpoints/global_step_925/actor/huggingface/`。
 
 ## 已知局限与后续可选扩展
 

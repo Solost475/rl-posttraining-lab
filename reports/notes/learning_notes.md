@@ -12,7 +12,7 @@
 > - 验证集 8 张（`scripts/make_report.py`）：`overall_accuracy_vs_passk.png`、`difficulty_stratified_accuracy.png`、`outcomes_and_length.png`、`initial_pass_at_k.png`、`dpo_training_dynamics.png`、`grpo_training_dynamics.png`、`ppo_training_dynamics.png`、`dapo_training_dynamics.png`；
 > - E6 终评 4 张（`scripts/make_final_report.py`）：`final_gsm8k_val_vs_test.png`、`final_math500_accuracy.png`、`final_math500_by_level.png`、`final_generalization_scatter.png`。
 
-### 2026-12-18　E8 单卡框架迁移
+### 2026-12-18　E8 单卡框架迁移（32 轮流程预检）
 
 [训练配置](../../configs/verl_grpo_gsm8k_seed42.yaml) · [E8 运行记录](e8_verl_grpo.yaml) · [启动与验收](../../scripts/train_verl.py)
 
@@ -248,8 +248,8 @@ flowchart LR
 | --- | --- | --- | --- | --- | --- | --- |
 | E8 两次失败预检 | 首次 0 条已评分，第二次 32 条 | 180.3 s + 172.4 s | 独立记录 | 已核实 8,851 token | 已计入预检 | 未取得可靠峰值 |
 | E8 两轮 GPU 预检 | 64 条训练 + 8 条验证 | 合计 145.8 s | 含导出与验证 | 21,497 + 2,523 token | 单列成本 | Actor 9.36 / 11.71 GiB |
-| E8 正式短程 | 128 题 × 8 / 64 次优化器调用 | 生成 207.2 s，old 63.1 s，ref 73.0 s | Actor 更新 380.5 s，权重回传 31.8 s，32 轮合计 758.7 s | 训练生成 321,908 token | 35 个零方差组共 96,819 token | Actor 9.36 / 11.73 GiB |
-| E8 同后端验证 | 500 题 × 2 | 末次验证 100.6 s | 全流程含两次验证和启动共 1,042.3 s | 验证生成 293,233 token | 含 36 条截断 | 未单列 |
+| E8 32 轮预检 | 128 题 × 8 / 64 次优化器调用 | 生成 207.2 s，old 63.1 s，ref 73.0 s | Actor 更新 380.5 s，权重回传 31.8 s，32 轮合计 758.7 s | 训练生成 321,908 token | 35 个零方差组共 96,819 token | Actor 9.36 / 11.73 GiB |
+| E8 32 轮预检同后端验证 | 500 题 × 2 | 末次验证 100.6 s | 全流程含两次验证和启动共 1,042.3 s | 验证生成 293,233 token | 含 36 条截断 | 未单列 |
 | E7 原配对 RM | 3,697 对 / 463 步 | 复用共享池 | 训练 271.0 s / 274.4 s | 输入 2,997,326 | 无新增生成 | 8.72 / 9.05 GiB |
 | E7 数值错解优先 RM | 3,697 对 / 463 步 | 复用共享池 | 训练 264.7 s / 270.7 s | 输入 2,986,255 | 无新增生成 | 8.72 / 9.05 GiB |
 | E7 排序 | 2×500×8 候选 | 复用 2,439,677 生成 token | 打分 269.7 s / 278.4 s | 四个模型各前向 3,262,869 token | 全部候选均计费，含无效回答 | LM 5.84 / 6.94，RM 2.34 / 2.45 GiB |
