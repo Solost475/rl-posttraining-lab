@@ -49,6 +49,17 @@ Manage the entire project with Git (`main` as the default branch) and synchroniz
 
 Keep the shared Initial checkpoint and evaluation protocol consistent. Reserve test-set access for explicit final evaluation (`--final`). Record generation costs, including discarded samples; never invent results. Code in this repository (both infrastructure and core post-training algorithms) is AI-implemented in readable, white-box PyTorch with concise Chinese comments rather than handwritten by the user; do not assume or claim the user handwrote the codebase, and keep implementations transparent for line-by-line code walkthroughs while the user directs experimental design, budget alignment, manual verification, and conclusions. Never commit credentials.
 
+## Long-running jobs in Codex
+
+For authorized long training, sampling, or evaluation jobs on this WSL host, use a detached tmux session and send one exit notification to the initiating conversation. Choose a unique session name and fresh output directory. Expand the thread ID in the initiating shell because an existing tmux server can retain an older thread ID.
+
+```bash
+tmux new-session -d -s "$session_name" -e "PATH=$PATH" -e "CODEX_THREAD_ID=$CODEX_THREAD_ID" \
+    python3 scripts/notify_on_exit.py --thread "$CODEX_THREAD_ID" --dir "$job_dir" -- "${command[@]}"
+```
+
+For an existing queue that writes a final `returncode` to `events.jsonl`, use its directory and replace `-- "${command[@]}"` with `--pid "$queue_pid"` for the outer queue process. Verify startup and `notification.log` once, then end the turn. Leave logs on disk and skip periodic chat polling. On notification, check the recorded results against the original acceptance criteria and report briefly. Check progress on demand when the user asks.
+
 ## Experiment Tracking
 
 Use the configured private Forge project as the shared viewing destination for implemented training/evaluation jobs, while retaining immutable local JSON/JSONL as the source of truth. Keep credentials in SDK login storage or environment variables, never source files, YAML, notes, Git, or uploaded configuration. Verify project privacy before uploading.
