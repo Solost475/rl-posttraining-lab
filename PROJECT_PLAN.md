@@ -8,13 +8,13 @@
 
 ## 1. 项目概述
 
-**一句话描述：** 在单张 RTX 5070 Ti（16GB）上，以 `Qwen2.5-0.5B-Instruct`（Initial）为共同起点，在 GSM8K（及后续扩展 MATH）上系统跑通并对比 **Initial 基线（贪心 + 采样 `Pass@k`）→ SFT → RSFT → DPO → RLOO / GRPO / DAPO → PPO** 后训练全链路；E0–E6 采用原生 PyTorch 白盒实现（AI 编写代码 + 逐行带读拆解），E7 扩展到 TRL RewardTrainer，深入剖析各方法的核心公式、采样与掩码细节、机制消融与训练监控，解释每一步为什么涨点或掉点。
+**一句话描述：** 在单张 RTX 5070 Ti（16GB）上，以 `Qwen2.5-0.5B-Instruct`（Initial）为共同起点，在 GSM8K（及跨域 MATH-500）上系统跑通并对比 **Initial 基线（贪心 + 采样 `Pass@k`）→ SFT → RSFT → DPO → RLOO / GRPO / DAPO / DAPO-KL → PPO** 后训练全链路；E0–E6 采用原生 PyTorch 白盒实现（AI 编写代码 + 逐行带读拆解 + `trl==1.20.0` 数值对齐与 CI），E7 扩展到 TRL `RewardTrainer` 奖励建模与 Best-of-N 候选排序，E8 扩展到单卡 `verl + vLLM + Ray` 工业框架 925 轮同预算 GRPO 迁移，深入剖析各方法的核心公式、采样与掩码细节、机制消融与系统排障。
 
 **最终成果：**
 
 | 成果 | 内容 |
 | --- | --- |
-| 训练与评测仓库 | 含数据准备、批量采样池、验证与奖励、SFT/RSFT/DPO/RLOO/GRPO/PPO 训练、贪心与 `Pass@k` 评测、单元测试、环境锁定 |
+| 训练与评测仓库 | 含数据准备、批量采样池、验证与奖励（规则/符号验证器 + E7 TRL RM）、SFT/RSFT/DPO/RLOO/GRPO/DAPO/PPO 与 E8 `verl+vLLM` 训练、贪心/`Pass@k`/Best-of-N/`--final` 评测、TRL 数值对齐、487 项离线测试与 GitHub Actions CI |
 | 云端与本地实验库 | 本地不可变 JSON/JSONL 权威记录 + 私有 Forge（W&B 协议）训练/评测曲线与逐题表 + 离线双栏案例对比页 |
 | 实验报告与图表 | 主比较、机制消融、难度分层收益、成本分析、统计检验、逐题案例（如实包含负向结果，如官方参考解 SFT 掉点） |
 | 实习面试手册 | [reports/notes/learning_notes.md](reports/notes/learning_notes.md) 持续沉淀每阶段真实数据、底层工程坑点、STAR 叙述与高频追问 |
@@ -39,10 +39,10 @@
 | H2 | RSFT 采用模型同分布正确轨迹，能修复官方 SFT 的风格冲突掉点并提升贪心准确率，但 `Pass@大 k` 提升小于贪心（多样性收缩） | E1-RSFT | **部分验证**（较 SFT 回升 `+12.2 pp` 至 `60.8%`，与 Initial `61.8%` 持平，揭示纯正样本模仿上限） |
 | H3 | DPO 引入负样本对比后优于或持平同题池 RSFT，但受限于偏好对覆盖率，且可能伴随回答长度漂移 | E1-DPO、E2、E6 | **验证集充分验证，盲测揭示离线泛化衰减**：Val-500 达 `66.0%`（超 Initial `+4.2 pp`、超同题 `RSFT-Matched 59.6%` **`+6.4 pp, p=0.0052`**）；但在 E6 封存 `GSM8K test`（1,319 题）上 DPO 遭遇全榜最大 Val→Test 落差（`−16.19 pp`），缩水至 `49.81%`（vs Initial `+1.21 pp, p=0.370`、vs `RSFT-Matched 49.05%` `+0.76 pp, p=0.612`），在 `MATH-500` 上微升 `+1.40 pp`（`32.40%`），显著弱于等预算在线 RL |
 | H4 | 相同后训练 GPU 预算下 GRPO 在单次准确率（贪心 / `Pass@1`）上提升最显著，本质是将 `Pass@k` 潜能锐化到单次输出 | E1-GRPO、E6 | **验证集与双盲测全面证实**：Val-500 贪心 **`69.4%`**（`+7.6 pp, p=0.0011`；`Pass@1` `41.2%→61.1%`、`Pass@8` `81.4%→88.2%, p=5.85e-5`）；E6 封存 `GSM8K test`（1,319 题）登顶全榜第 1 **`55.04%`**（vs Initial **`+6.44 pp, p=1.53e-6`**，vs 等预算 DPO **`+5.23 pp, p=7.01e-5`**）；跨域 `MATH-500` 达 **`33.40%`**（`+2.40 pp`，L4 最高 `28.9%`） |
-| H5 | 标准差缩放与序列长度归一化（`1/|o_i|` vs 固定常数 Dr.GRPO）会影响错误回答长度漂移与梯度稳定性 | E3、E6 | **三足拆解 + 跨域反转验证**：Val-500 与 `GSM8K test` 上标准 GRPO（`69.4% / 55.04%`）均领先 Dr.GRPO（`67.0% / 52.99%`）与 RLOO（`66.6% / 52.16%`，test 上 GRPO vs RLOO **`+2.88 pp, p=0.0226`**），实证 `1/σ` 对域内难题的放大效应；但迁移到跨域 **`MATH-500`** 时，最低 KL（`0.023`）+ 去 `1/σ` + 常数分母的 **`Dr.GRPO` 以 `34.80%`（`+3.80 pp, p=0.0586`）反超标准 GRPO（`33.40%`，主线 10 组居首；含追加 `DAPO-KL 36.20%` 居第 2 且稳守 L5 `14.9%` 全榜第 1）**，体现保守策略偏移更利于跨分布迁移 |
+| H5 | 标准差缩放与序列长度归一化（`1/|o_i|` vs 固定常数 Dr.GRPO）会影响错误回答长度漂移与梯度稳定性 | E3、E6 | **三足拆解 + 跨域反转验证**：Val-500 与 `GSM8K test` 上标准 GRPO（`69.4% / 55.04%`）均领先 Dr.GRPO（`67.0% / 52.99%`）与 RLOO（`66.6% / 52.16%`，test 上 GRPO vs RLOO **`+2.88 pp, p=0.0226`**），实证 `1/σ` 对域内难题的放大效应；但迁移到跨域 **`MATH-500`** 时，最低 KL（`0.023`）+ 去 `1/σ` + 常数分母的 **`Dr.GRPO` 以 `34.80%`（`+3.80 pp, p=0.0586`）反超标准 GRPO（`33.40%`，主线 10 组居首；在含 v2 共 13 组中居第 4，并与 `DAPO v2` 并列 L5 `14.9%` 全场第 1）**，体现保守策略偏移更利于跨分布迁移 |
 | H6 | 仅负样本更新比仅正样本更新更能保持策略熵与多样性；仅正样本收敛快但熵下降快 | E2 | 可选未跑（正/负对比主结论已由 `RSFT-Matched` vs `DPO` 实证） |
 | H7 | 过滤零方差组（全对/全错，占 Initial 约 `23.8%`）能提高单步有效梯度利用率，但需计入被丢弃样本的真实采样成本 | E4、E6 | **旧版与 12-12/12-17 快照修复版（v2）三基准全部完成**：等 29,600 生成预算下旧版 `DAPO`（`kl=0`）省时 `24.0%`（`4.41h`）、Test `54.44%`、MATH `33.00%`，旧版 `DAPO-KL`（`kl=0.01`, `4.68h`）3/3 基准压低 `↓` 遗忘并达 Val `70.0%` / Test `53.90%` / MATH **`36.20%` (`#1*, p=0.0095`)**；**快照修复版（v2）三基准精准复现**：`DAPO v2`（`3.92h`）Val `67.2%` / Test `52.54%`（均长 `221.7`、截断仅 `11`） / MATH **`35.00%`**（L5 `14.9%` 并列第 1）；`DAPO-KL v2`（`4.65h`）Val **`70.6%`** / Test **`54.21%`**（vs Init `p=4.7e-5*`、vs DPO `p=6.9e-4*`） / MATH **`36.00%`**（`+5.00 pp vs Init, p=0.0144*`，截断 `54` 最低），并在 3/3 基准再次复现遗忘翻转下降（救回 `54%–60%`） |
-| H8 | 在单卡结果型数学奖励下，PPO 因额外维护 Value Head 且存在 Critic 冷启动拟合误差，显存开销高于 GRPO，同等预算下未必优于无 Critic 的 GRPO / RLOO | E4-PPO、E6 | **充分验证并经双盲测坐实第一梯队**：共享主干 + L2 归一化零初始化 `ValueHead`（+897 参数）+ `γ=1, λ=1` 在零额外显存/耗时（`10.71 GiB / 5.79h`）下 `EV→0.233`，Val-500 登顶 **`70.4%`**（`+8.6 pp, p=8.7e-5`；vs DPO `+4.4 pp, p=0.028`）；E6 封存 `GSM8K test` **`54.59%`**（#2，vs DPO **`+4.78 pp, p=0.000205`**，与 GRPO 仅差 `0.45 pp, p=0.768`）；跨域 `MATH-500` **`33.60%`**（#3，仅次于 `DAPO-KL 36.20%` 与 `Dr.GRPO 34.80%`；L3 并列第 1 `44.8%`，与 `DAPO-KL` 并列零掉点保住 Counting & Probability） |
+| H8 | 在单卡结果型数学奖励下，PPO 因额外维护 Value Head 且存在 Critic 冷启动拟合误差，显存开销高于 GRPO，同等预算下未必优于无 Critic 的 GRPO / RLOO | E4-PPO、E6 | **充分验证并经双盲测坐实第一梯队**：共享主干 + L2 归一化零初始化 `ValueHead`（+897 参数）+ `γ=1, λ=1` 在零额外显存/耗时（`10.71 GiB / 5.79h`）下 `EV→0.233`，Val-500 登顶原主线第 1 **`70.4%`**（`+8.6 pp, p=8.7e-5`；vs DPO `+4.4 pp, p=0.028`）；E6 封存 `GSM8K test` **`54.59%`**（全场 #2，vs DPO **`+4.78 pp, p=0.000205`**，与 GRPO 仅差 `0.45 pp, p=0.768`）；跨域 `MATH-500` **`33.60%`**（原 11 组 #3、全 13 组 #5；L3 并列第 1 `44.8%`，Counting & Probability `31.6%` 零掉点，仅次于 `DAPO-KL v2 34.2%`） |
 
 ---
 
@@ -71,8 +71,8 @@
 | 硬件与系统 | 单张 NVIDIA RTX 5070 Ti（16GB，Blackwell `sm_120`），WSL2 Ubuntu |
 | 主模型 | `Qwen2.5-0.5B-Instruct`（约 4.94 亿参数），全参数微调，FP32 主权重 + bf16 计算 |
 | 可选规模验证 | `Qwen2.5-1.5B-Instruct` + LoRA（核心结论完成后按时间选做） |
-| 生成后端 | 批量左填充 HF SDPA 生成引擎（实测 `1,906 tok/s`，峰值约 `1.7 GiB`）；vLLM 可选扩展 |
-| 训练与依赖栈 | `uv` 锁定 Python 3.12、`torch 2.14.1+cu132`、`transformers 5.20.2`；原生 PyTorch 白盒实现（非黑盒 Trainer 调包，TRL 仅作数值对照） |
+| 生成后端 | E0–E6 采用批量左填充 HF SDPA 生成引擎（实测 `1,906 tok/s`，峰值约 `1.7 GiB`）；E8 已扩展至隔离环境 `vLLM 0.34.0` + `verl 0.10.0` + `Ray 2.61.0` |
+| 训练与依赖栈 | 主环境 `uv` 锁定 Python 3.12、`torch 2.14.1+cu132`、`transformers 5.20.2`、`trl==1.20.0`（E0–E6 原生 PyTorch 白盒实现 + `tests/test_trl_alignment.py` 数值对齐；E7 `TRL RewardTrainer`；GitHub Actions 离线 CI）；E8 独立锁文件 [verl-requirements.txt](configs/verl-requirements.txt) |
 | 实验跟踪与复盘 | 本地不可变 JSON/JSONL + 私有 Forge（W&B SDK）+ 双栏 HTML 复核页 + [learning_notes.md](reports/notes/learning_notes.md) |
 | 代码协作模式 | **AI 白盒编写 + 带读模式**：基础设施与核心算法均由 AI 助手编写高可读中文注释实现与单测（非用户手写代码），用户把控实验设计/公平预算并结合真实 GPU 运行逐行拆解公式映射与面试考点 |
 
@@ -193,7 +193,7 @@
 | **E4-DAPO 旧策略快照修复复核（v2）** | ✅ 已完成（12-12 训练/Val + 12-17 `--final` 终评） | 入队前保存 CPU FP32 行为策略概率快照，seed=42、各 29,600 条生成，完成同协议指纹三基准评测 | **`DAPO v2`**（`3.92 h`）：Val `67.2%` / Test `52.54%`（截断 `11`） / MATH **`35.00%`**（L5 `14.9%`）；**`DAPO-KL v2`**（`4.65 h`）：Val **`70.6%`** / Test **`54.21%`**（vs Init `p=4.7e-5*`、vs DPO `p=6.9e-4*`） / MATH **`36.00%`**（`+5.00 pp vs Init, p=0.0144*`，截断 `54` 最低）；3/3 基准复现遗忘 `↓` 下降（救回 `54%–60%`） |
 | **E6 最终盲测与收尾** | ✅ 已完成（13×2 = 26/26 齐平） | 10 组主线（12-04）+ `DAPO-KL`（12-05）+ `DAPO v2` / `DAPO-KL v2`（12-17）在 **`GSM8K test`（1,319 题，0/0 重叠）** 与跨域 **`MATH-500`（500 题）** `--final` 终评 | `GSM8K test`: **GRPO `55.04%` / PPO `54.59%` / DAPO `54.44%` / DAPO-KL v2 `54.21%` / DAPO-KL `53.90%`** 统计打平领跑；`MATH-500`: **`DAPO-KL 36.20%` (`p=0.0095*`) ≈ `DAPO-KL v2 36.00%` (`p=0.0144*`) / `DAPO v2 35.00%` / `Dr.GRPO 34.80%`** 领跑；`n=13` `Val↔Test ρ=0.856`、`Test↔MATH ρ=0.731`、`Val↔MATH ρ=0.919`；累计 12 张 PNG |
 | **E7 奖励建模与候选排序** | ✅ 已完成 | TRL 1.20.0，3,697 对，固定正例替换 390 个负例。复用 Initial、GRPO 冻结验证候选 | N=8 时投票 66.2% / 76.8%，原配对 RM 66.4% / 73.8%，数值错解优先 RM 63.6% / 71.6%。[E7 记录](reports/notes/e7_reward_reranking.yaml) |
-| **E8 verl + vLLM GRPO** | 已完成 925 轮正式训练与两次 Val-500 | 3,700 题 × 8，单卡全参，Ray + FSDP（NO_SHARD），训练生成 8,277,051 token，1,850 次 AdamW 调用 | 同次 vLLM 贪心 62.8% → 68.8%，76↑ / 46↓，p=0.00838。7 份权重通过核对，末轮回载通过。[正式记录](reports/notes/e8_verl_grpo_full.yaml) · [32 轮预检](reports/notes/e8_verl_grpo.yaml) |
+| **E8 verl + vLLM GRPO** | ✅ 已完成（32 轮预检 + 925 轮正式与两次 Val-500） | 3,700 题 × 8，单卡全参，Ray + FSDP（NO_SHARD），训练生成 8,277,051 token，1,850 次 AdamW 调用 | 同次 vLLM 贪心 62.8% → 68.8%，76↑ / 46↓，p=0.00838（Hard `+20` 题）。7 份权重通过核对，末轮回载通过。[正式记录](reports/notes/e8_verl_grpo_full.yaml) · [32 轮预检](reports/notes/e8_verl_grpo.yaml) |
 
 ---
 
@@ -204,7 +204,8 @@
 3. **重点监控与诊断信号：**
    - **SFT / RSFT：** 训练/验证 teacher-forced loss 分离度、回答长度变化、生成格式遵循率；
    - **DPO：** `chosen` / `rejected` 对数概率变化方向、隐式奖励 `margin`、偏好分类准确率 `reward_acc`；
-   - **GRPO / RLOO / PPO：** 平均奖励、混合组有效比例、策略熵（警惕熵塌缩）、Schulman KL、概率比 clip 比例、正确/错误回答长度分化、Critic Value 解释方差（PPO）。
+   - **GRPO / RLOO / PPO：** 平均奖励、混合组有效比例、策略熵（警惕熵塌缩）、Schulman KL、概率比 clip 比例、正确/错误回答长度分化、Critic Value 解释方差（PPO）；
+   - **E7 / E8 扩展监控：** E7 关注成对训练损失、不同 N 下 RM vs 投票的配对翻转；E8 关注真实 AdamW 调用次数（后置钩子）、`rollout_corr/k3_kl` 后端概率偏移、Actor 峰值显存与阶段耗时拆解。
 
 ---
 
@@ -212,16 +213,17 @@
 
 ```
 rl-posttraining-lab/
-├── README.md      # 仓库门面总览、三基准成绩单、核心发现与复现命令
-├── configs/       # 实验 YAML（数据、验证器、贪心/采样/终评、采样池、SFT/RSFT/DPO/GRPO/DAPO/DAPO-KL/PPO）
+├── .github/workflows/ci.yml # GitHub Actions 离线 CPU CI（Ruff、pytest、登记表导出与核心计划干跑）
+├── README.md      # 仓库门面总览、E7/E8 与三基准成绩单、核心发现、工程坑点与复现命令
+├── configs/       # E0–E8 实验 YAML 及 verl 隔离环境锁文件（verl-requirements.txt）
 ├── data/          # GSM8K 与 --final 封存测试集准备脚本、去重审计与带 SHA-256 的 manifest
 ├── src/
-│   ├── rewards/   # verifier.py（\boxed{} 有理数验证器）与 math_verifier.py（math-verify 符号验证器）
-│   ├── rollout/   # HF 贪心/批量左填充采样后端、离线共享采样池、checkpoint 血统校验
-│   ├── algos/     # sft、rsft、dpo、grpo（含 Dr.GRPO/RLOO/DAPO/DAPO-KL 开关）、ppo（ValueHead+GAE）
-│   ├── eval/      # gsm8k.py（Val 贪心）、sampling.py & pass_at_k.py、final_test.py（--final 盲测）
+│   ├── rewards/   # verifier.py、math_verifier.py（math-verify）与 verl_math.py（E8 适配）
+│   ├── rollout/   # hf_backend.py、pool.py、checkpoints.py 与 verl_shm.py（WSL 共享内存同步）
+│   ├── algos/     # sft、rsft、dpo、grpo（含 Dr.GRPO/RLOO/DAPO/DAPO-KL）、ppo、reward_model、verl_optimizer
+│   ├── eval/      # gsm8k.py、sampling.py & pass_at_k.py、final_test.py、reranking.py & reward_scoring.py
 │   └── monitor/   # Forge 云同步、周期监控、实验对比、plots/final_plots 出图与双栏案例复核
-├── tests/         # 离线 CPU 单元测试与 5 个显式 --run-gpu 集成测试
-├── scripts/       # 数据准备、采样池生成、各算法训练、贪心/采样/终评评测、云同步与报表生成
-└── reports/       # 版本化实验登记（runs / sampling_runs / final_runs）、阶段笔记与 learning_notes.md
+├── tests/         # 487 条离线 CPU 单元测试（含 TRL 对齐、E7 排序、E8 预算回归）+ 5 个 --run-gpu 集成测试
+├── scripts/       # 薄封装 CLI（含 E7 train_reward/evaluate_reranking、E8 train_verl、run_ci/run_core、notify_on_exit）
+└── reports/       # 版本化实验登记（runs 13 条 / sampling_runs 2 条 / final_runs 26 条）、各阶段笔记与 learning_notes.md
 ```

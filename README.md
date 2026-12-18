@@ -64,7 +64,7 @@
 | | **Initial（起点）** | — | 61.8% (309) | **48.60%** (641) | 基准 (`−13.20 pp`) | `−1.21 pp` (`0.370`) | **31.00%** (155) | 9.7% |
 | **崩塌组** | **SFT（官方短解）** | 0 采样 / 0.28h | 48.6% (243) | **35.48%** (468) | **`−13.12 pp`** (`5.8e-19*`) | **`−14.33 pp`** (`9.6e-23*`) | **13.60%** (68) | 5.2% |
 
-- `*` 表示精确双侧 McNemar `p < 0.05`（**`DAPO-KL` 在 `MATH-500` 上相对 `Initial` 达 `+5.20 pp, p=0.0095*`，是全项目唯一在跨域竞赛题上统计显著超越 `Initial` 的模型**）；`†` 离线方法共享同一个 `6,973×4` 离线采样池（`8.52M` tok，耗时 `1.28h`）；`‡` 主线 10 组于 2026-12-04 首次 `--final` 解封，`DAPO-KL` 为 2026-12-05 假设驱动追加的单变量消融（共享完全相同的协议指纹）。
+- `*` 表示精确双侧 McNemar `p < 0.05`（在原 11 组中 **`DAPO-KL` 是唯一在 `MATH-500` 上统计显著超越 `Initial` 的模型** [`+5.20 pp, p=0.0095*`]；计入 12-17 修复版后，旧版 `DAPO-KL 36.20%` 与 **`DAPO-KL v2 36.00%` [`p=0.0144*`]** 为全库唯二显著超越基模的运行）；`†` 离线方法共享同一个 `6,973×4` 离线采样池（`8.52M` tok，耗时 `1.28h`）；`‡` 主线 10 组于 2026-12-04 首次 `--final` 解封，`DAPO-KL` 为 2026-12-05 假设驱动追加的单变量消融（共享完全相同的协议指纹）。
 - **采样潜能（`Val-500`, `n=8, T=1.0, top_k=0`）**：`Initial` `Pass@1 = 41.18%` / `Pass@8 = 81.40%` → `GRPO` **`Pass@1 = 61.10% (+19.92 pp)`** / **`Pass@8 = 88.20% (+6.80 pp, p = 5.85e-5)`**。
 - **跨基准排名一致性（`n=11`）**：`Val↔Test` **Spearman ρ = 0.897**（`r = 0.957`；去 SFT `n=10`: `ρ = 0.863`）；`Test↔MATH-500` **ρ = 0.818**（`r = 0.958`；`n=10`: `0.758`）；`Val↔MATH-500` **ρ = 0.939**（`n=10`: `0.918`）。
 
@@ -116,8 +116,10 @@ flowchart LR
 - **EOS / PAD 同 ID 保护**：Qwen2.5 中二者同 ID，监督 mask 严格基于 `prompt_lengths` 位置索引与 `attention_mask`，不按 `labels == pad_token_id` 屏蔽。
 - **采样与训练分布一致**：温度采样显式设 `top_k=0, top_p=1.0`，消除 HF `GenerationConfig` 默认 `top_k=50` 导致的隐性重要性采样偏差。
 - **混合精度与零假 KL 对齐**：FP32 主权重 + bf16 autocast 防止小 `lr` 下溢；在线 RL 卸载至 CPU 的 `ref_model` 保持同口径 FP32 权重并统一 `micro_batch_size=1`，避免 cuBLAS GEMM 分块差引发假 KL（首步精确 `kl=0.0, ratio=1.0`）。
+- **动态凑批旧策略快照修复 & TRL 数值对齐**：DAPO 混合组在入队前即以当轮权重保存 CPU FP32 `old_logprobs`，消除跨优化步样本出队重算分母的隐性偏移（配跨批/尾批双回归）；新增 [test_trl_alignment.py](tests/test_trl_alignment.py) 与 `trl==1.20.0` 逐梯度核对 DPO 与 GRPO 损失及输出层梯度，并接入 GitHub Actions 离线 CI（[ci.yml](.github/workflows/ci.yml)）。
 - **PPO 冷启动爆炸修复**：Qwen2.5 末层 `RMSNorm` 隐态 L2 范数高达数百，朴素线性头首步 `grad_norm=153–194` 会饿死 Actor；改为入口 FP32 L2 归一化 + 零初始化权重 + `init_bias=0.5` + Actor/Critic 独立裁剪后，首步 `value_loss` 从 `3.88 → 0.124`、`critic_grad_norm` 从 `153 → 0.056`。
 - **原子写盘 & 确定性校验**：E6 结果与注册表均采用 `tmp + fsync + os.replace` 原子写盘；重启中断重跑的 `RSFT-Matched` 与中断前 `samples.jsonl` 精确命中相同 `647/1,319` 与 `395,400` token。
+- **E8 单卡 WSL `verl + vLLM + Ray` 排障**：① WSL CUDA IPC 权重同步出现无效句柄，通过 [verl_shm.py](src/rollout/verl_shm.py) 切换主机共享内存分桶（576 MiB 覆盖完整 FP32 词嵌入）；② Adam 状态卸载主存触发 Ray OOM 回收，改为状态驻留 GPU + bf16 参考模型 + vLLM 显存比 `0.17`；③ Ray GCS 网卡地址漂移超时，关闭多机模式强制绑定 `127.0.0.1` / `lo`；④ 通过 [verl_optimizer.py](src/algos/verl_optimizer.py) 后置钩子实测全部 1,850 次 AdamW 调用。
 
 ---
 
@@ -125,24 +127,25 @@ flowchart LR
 
 ```text
 rl-posttraining-lab/
-├── configs/                 # 全方法训练、评测、采样池、验证器与 Forge 配置 YAML
+├── .github/workflows/ci.yml # 离线 CPU CI（Ruff、pytest、登记表导出与核心计划干跑）
+├── configs/                 # E0–E8 配置 YAML 及 verl 隔离环境锁定（verl-requirements.txt）
 ├── data/
 │   ├── prepare_gsm8k.py     # GSM8K train/val 固定划分与 5-gram 去重审计
 │   ├── prepare_final_tests.py # --final 封存测试集准备（GSM8K test + MATH-500）
 │   └── manifests/           # 锁定 commit 与 SHA-256 校验清单（版本化入 Git）
 ├── src/
-│   ├── rewards/             # verifier.py (有理数精确验证) & math_verifier.py (math-verify 符号验证)
-│   ├── rollout/             # hf_backend.py (左填充批量生成)、pool.py (断点续采池)、checkpoints.py
-│   ├── algos/               # sft / rsft / dpo / grpo (含 Dr.GRPO, RLOO, DAPO, DAPO-KL) / ppo (ValueHead+GAE)
-│   ├── eval/                # gsm8k.py (Val 贪心)、sampling.py & pass_at_k.py、final_test.py (--final)
+│   ├── rewards/             # verifier.py、math_verifier.py（math-verify）与 verl_math.py（E8 适配）
+│   ├── rollout/             # hf_backend.py、pool.py、checkpoints.py 与 verl_shm.py（WSL 共享内存同步）
+│   ├── algos/               # sft / rsft / dpo / grpo (含 Dr.GRPO, RLOO, DAPO, DAPO-KL) / ppo / reward_model / verl_optimizer
+│   ├── eval/                # gsm8k.py、sampling.py & pass_at_k.py、final_test.py、reranking.py & reward_scoring.py
 │   └── monitor/             # forge.py、experiments.py、plots.py、final_plots.py、case_review.py
-├── scripts/                 # 薄封装 CLI 入口（下载、训练、评测、报表出图、Forge 同步、冒烟）
-├── tests/                   # 离线 CPU 测试 + 5 个 --run-gpu 可选 GPU 集成测试
+├── scripts/                 # 薄封装 CLI（含 E7 train_reward/evaluate_reranking、E8 train_verl、run_ci/run_core、notify_on_exit）
+├── tests/                   # 487 条离线 CPU 单测（含 TRL 对齐、E7 排序、E8 预算回归）+ 5 个 --run-gpu 集成测试
 └── reports/
     ├── runs/                # 13 条 Val-500 登记（原 11 组 + 2 组快照修复重跑）
     ├── sampling_runs/       # Initial & GRPO Pass@k 采样评测注册 YAML
     ├── final_runs/          # 26 条 E6 --final 盲测注册 YAML (13 gsm8k_test + 13 math500_test，含 v2 修复版)
-    └── notes/               # 阶段笔记 YAML 与核心学习/面试手册 learning_notes.md
+    └── notes/               # 各阶段笔记 YAML（含 E6 v2、E7、E8 预检与 925 轮正式记录）与 learning_notes.md
 ```
 
 *(下载的数据集、模型权重、checkpoint、日志与生成图表位于 `data/processed/`、`outputs/` 等目录，已按规则从 Git 排除。)*
@@ -243,20 +246,23 @@ uv run --locked python scripts/train_verl.py --full --no-track  # 925 轮正式�
 
 ## 已知局限与后续可选扩展
 
-- **单随机种子（`seed=42`）**：未量化跨种子方差；可优先为 `GRPO / PPO / DAPO / DAPO-KL / DPO` 补跑 `seed=43, 44`。
+- **单随机种子（`seed=42`）**：E0–E8 全部训练均为单种子，未量化跨种子方差；可优先为 `GRPO / PPO / DAPO v2 / DAPO-KL v2 / DPO` 补跑 `seed=43, 44`。
 - **单模型规模（`0.5B` 全参）**：未覆盖更大容量下的 `kl_beta=0` 缩放行为；可选扩展 `Qwen2.5-1.5B-Instruct` LoRA。
-- **批量贪心舍入差异**：E6 使用 `bs=32` / `bs=16` 左填充贪心（64 题实测相对 `bs=1` 均值无偏 `38/64 = 38/64`，单题存在 bf16 GEMM 舍入分叉）。
-- **未跑可选扩展**：多 seed（`43, 44`）方差估计、仅正/仅负样本梯度消融（H6）、跨容量教师 On-Policy Distillation（OPD）。
-- **追加消融与修复复跑时序说明**：主线 10 组于 2026-12-04 首次 `--final` 解封；`DAPO-KL` 于 2026-12-05 作为假设驱动单变量消融追加训练并经 `--final` 复核（[e6_dapo_kl_final.yaml](reports/notes/e6_dapo_kl_final.yaml)）；`DAPO v2` 与 `DAPO-KL v2` 于 2026-12-12 完成快照修复重跑、2026-12-17 补齐同协议 `--final` 双盲评测（[e6_dapo_v2_final.yaml](reports/notes/e6_dapo_v2_final.yaml)）。
+- **批量贪心与跨后端解码差异**：E6 使用 HF `bs=32` / `bs=16` 左填充贪心（64 题实测相对 `bs=1` 均值无偏 `38/64 = 38/64`，单题存在 bf16 GEMM 舍入分叉）；E8 使用独立 `vLLM` 贪心协议（三次运行起点 `Initial` 分别为 `62.4% / 63.8% / 62.8%`），暂未对 E8 末轮 checkpoint 执行 HF 协议 `Val-500` 或 E6 `--final` 盲测。
+- **未跑可选扩展**：E8 末轮 checkpoint 补跑 HF 协议与 E6 `--final`（彻底剥离推理后端差异）、多 seed（`43, 44`）方差估计、仅正/仅负样本梯度消融（H6）、跨容量教师 On-Policy Distillation（OPD）。
+- **追加消融、修复复跑与扩展阶段时序说明**：主线 10 组于 2026-12-04 首次 `--final` 解封；`DAPO-KL` 于 2026-12-05 追加训练并经 `--final` 复核（[e6_dapo_kl_final.yaml](reports/notes/e6_dapo_kl_final.yaml)）；`DAPO v2` / `DAPO-KL v2` 于 2026-12-12 完成快照修复重跑、2026-12-17 补齐 `--final` 双盲评测（[e6_dapo_v2_final.yaml](reports/notes/e6_dapo_v2_final.yaml)）；2026-12-18 完成 E7（TRL 奖励模型 + Best-of-N，[e7_reward_reranking.yaml](reports/notes/e7_reward_reranking.yaml)）与 E8（单卡 `verl + vLLM` 32 轮预检与 925 轮正式 GRPO，[e8_verl_grpo_full.yaml](reports/notes/e8_verl_grpo_full.yaml)）。
 
 ---
 
 ## 文档导航
 
-- [reports/notes/learning_notes.md](reports/notes/learning_notes.md) — 核心实验学习笔记与面试手册（完整对比表、Mermaid 图、成本账本、错例分析、STAR 叙述与 34 道高频 Q&A）
+- [reports/notes/learning_notes.md](reports/notes/learning_notes.md) — 核心实验学习笔记与面试手册（全阶段对比表、Mermaid 图、成本账本、错例/排障复盘、STAR 叙述与 39 道高频 Q&A）
 - [reports/notes/e6_final_eval.yaml](reports/notes/e6_final_eval.yaml) — E6 主线 10 组首次终评结构化阶段笔记（2026-12-04，严格区分 `observations` 与 `hypotheses_pending_verification`）
 - [reports/notes/e6_dapo_kl_final.yaml](reports/notes/e6_dapo_kl_final.yaml) — E6 `DAPO-KL` 单变量消融追加盲测阶段笔记（2026-12-05，11×2 = 22/22 齐平）
 - [reports/notes/e6_dapo_v2_final.yaml](reports/notes/e6_dapo_v2_final.yaml) — E6 `DAPO v2` / `DAPO-KL v2` 快照修复版双盲补评阶段笔记（2026-12-17，13×2 = 26/26 齐平）
-- [PROJECT_PLAN.md](PROJECT_PLAN.md) — 研究问题、可证伪假设 H0–H8、公式规格与路线图
+- [reports/notes/e7_reward_reranking.yaml](reports/notes/e7_reward_reranking.yaml) — E7 TRL RewardTrainer 奖励建模与固定候选 Best-of-N 排序阶段笔记（2026-12-18）
+- [reports/notes/e8_verl_grpo.yaml](reports/notes/e8_verl_grpo.yaml) — E8 单卡 `verl + vLLM` GRPO 32 轮流程预检与 WSL 排障记录（2026-12-18）
+- [reports/notes/e8_verl_grpo_full.yaml](reports/notes/e8_verl_grpo_full.yaml) — E8 单卡 `verl + vLLM` GRPO 925 轮同预算正式实验与 Val-500 验收记录（2026-12-18）
+- [PROJECT_PLAN.md](PROJECT_PLAN.md) — 研究问题、可证伪假设 H0–H8、公式规格与 E0–E8 路线图
 - [PROGRESS.md](PROGRESS.md) — 按日期记录的完整实验里程碑、中断成本与验收日志
 - [AGENTS.md](AGENTS.md) — 仓库规范、测试纪律与协作约定

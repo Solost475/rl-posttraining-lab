@@ -7,7 +7,7 @@
 ## 上下文恢复入口
 
 1. 阅读 [AGENTS.md](AGENTS.md)，恢复仓库规范与“先记录、再指导”的协作要求。
-2. 阅读 [PROJECT_PLAN.md](PROJECT_PLAN.md)，恢复研究问题、H0–H8、E0–E6、评测协议、里程碑与 AI 白盒带读协作模式。
+2. 阅读 [PROJECT_PLAN.md](PROJECT_PLAN.md)，恢复研究问题、H0–H8、E0–E8、评测协议、里程碑与 AI 白盒带读协作模式。
 3. 阅读本文件的“当前任务与阶段”和最近完成记录，确认实际产物、验证结果及下一步。
 4. 原计划保留为 v1 输入；后续用户决定和计划调整记录在本文件，以用户最新明确指示为准。原计划中的任务安排不代表已经执行，也不自动授权启动全部实验。
 5. 实施前检查实际文件；GPU 占用等动态信息需重新查询，不能把旧快照当作当前状态。
@@ -56,6 +56,9 @@
 | E2 RSFT-Matched 同题池严格对照 | 已完成（单seed配置） | 同 3,697 混合题、同 `chosen`（1,089,194 tok）、同 463 步，验证贪心 **59.6%**（298/500）；同题池下 DPO 净胜 **`+6.40 pp`**（McNemar `p=0.00516`，Hard `+10.41 pp`） |
 | E1 GRPO 在线 RL 训练与同协议验证 | 已完成（925 轮等预算正式版） | 等生成预算 925 轮正式版（3,700 题 / 8.84M tok / 1,850 步）达 **`69.4%`**（+7.60 pp vs Initial, `p=0.0011`；+3.40 pp 反超 DPO；Hard 45.70% 暴涨 +14.93 pp；0 格式/解析失败、截断降至 8）；早期 150 轮试跑已从正式对比库退役 |
 | E1–E6 方法比较、消融与最终盲测 | 已完成（13×3 全矩阵齐平：13 `Val-500` + 26 `--final` + 12 PNG） | 原 11 组 + 2026-12-12/17 快照修复版 `DAPO v2` / `DAPO-KL v2` 均已完成三基准同协议评测并 26/26 同步私有 Forge；`DAPO-KL` / `DAPO-KL v2` 跨域 `MATH-500` 分别达 **`36.20%` (`p=0.0095*`) / `36.00%` (`p=0.0144*`)**、`GSM8K test` **`53.90%` / `54.21%`** |
+| P0 数值复核、快照修复与离线 CI | 已完成 | 入队保存 DAPO CPU FP32 `old_logprobs` 快照并补双跨批回归；新增 `tests/test_trl_alignment.py` 与 `trl==1.20.0` 对齐 DPO/GRPO 损失与梯度；上线 `.github/workflows/ci.yml` + `scripts/run_ci.sh`（487 passed, 5 skipped） |
+| E7 奖励建模与固定候选 Best-of-N | 已完成（单 seed=42） | TRL 1.20.0 训练原配对 RM 与数值错解优先 RM（各 3,697 对 / 463 步）；冻结 Val-500 `500×8` 候选排序：GRPO `N=8` 投票 **`76.8%`** > 原配对 RM `73.8%` > 数值优先 RM `71.6%` > DPO 隐式奖励 `63.2%`（[E7 记录](reports/notes/e7_reward_reranking.yaml)） |
+| E8 单卡 verl + vLLM GRPO | 已完成（32 轮预检 + 925 轮正式，单 seed=42） | 隔离环境 `verl 0.10.0 + vLLM 0.34.0 + Ray 2.61.0` 解决 WSL CUDA IPC/内存/GCS 回环后跑满 925 轮（29,600 回答 / 8.28M tok / 1,850 次 AdamW / `5.88h`）；同次 vLLM Val-500 贪心 **`62.8% → 68.8%`**（`76↑/46↓, p=0.00838`，Hard `+20` 题，[正式记录](reports/notes/e8_verl_grpo_full.yaml)） |
 
 ## 已完成记录
 
@@ -997,3 +1000,14 @@ GPU 检查实际使用：
 - **成本**　训练生成 8,277,051 token，含 1,417 个零方差组的 3,029,375 token。两次验证共 275,231 token。925 轮耗时 20,831.9 秒，含框架启动、验证及退出共 21,169.4 秒。Actor 峰值 allocated / reserved 为 9.36 / 12.62 GiB。首次中断与预检另计。[学习笔记与成本账本](reports/notes/learning_notes.md)
 - **产物**　第 150、300、450、600、750、900、925 轮权重已核对索引、形状和大小。末轮 CPU 回载 290 个 BF16 张量，249 个与 Initial 字节不同，前向 logits 有限。vLLM 在退出清理阶段记录引擎退出警告，末次 500 条输出及其指标均已核实。私有 Forge `39uvtqt4` 为 finished，925 行损失与累计步数、两次验证、生成成本及摘要 SHA-256 均匹配。E8 的正式训练和 Val-500 验收项已全部满足。
 - **检查**　[正式记录](reports/notes/e8_verl_grpo_full.yaml) 的 25 个来源路径及 SHA-256 全部通过复核，含 7 份不同的权重文件。已更新 [README](README.md)、[计划](PROJECT_PLAN.md) 与学习笔记。Ruff、格式和差异检查通过，CPU 套件 487 项通过，5 项可选 GPU 集成测试按约定跳过。GPU 实测来自本次 `--full` 任务。
+
+### 2026-12-18　全仓库文档与学习笔记总校准（对齐 P0 / E6 v2 / E7 / E8）
+
+- **完成内容**：全面核验 `6511052..b84af11` 全部新增实验与工程改动后，补齐四份核心文档中残留的旧口径与目录/Q&A 缺口（纯 Markdown 修订，零代码/实验改动）：
+  - [PROJECT_PLAN.md](PROJECT_PLAN.md)：同步一句话描述与最终成果（纳入 E7 TRL RM、E8 `verl + vLLM`、TRL 数值对齐与 CI）、更新 `H5` / `H8` 至 13 模型排名口径、更新平台与依赖栈表格（不再将 `vLLM` / `TRL` 标为可选或仅作对照）、补齐 E8 完成徽章与监控项、同步完整 E0–E8 仓库目录树。
+  - [README.md](README.md)：校准历史三基准表脚注（`DAPO-KL` 与 `DAPO-KL v2` 为全库唯二 MATH-500 显著胜基模运行）、在工程坑点段补齐 DAPO 快照修复 / TRL 数值对齐 / GitHub Actions CI 及 E8 单卡 WSL `verl + vLLM + Ray` 四项系统排障、更新仓库结构树、局限与时序说明及文档导航（补挂 [e7_reward_reranking.yaml](reports/notes/e7_reward_reranking.yaml)、[e8_verl_grpo.yaml](reports/notes/e8_verl_grpo.yaml)、[e8_verl_grpo_full.yaml](reports/notes/e8_verl_grpo_full.yaml)，同步 39 道高频 Q&A）。
+  - [reports/notes/learning_notes.md](reports/notes/learning_notes.md)：统一文首 E0–E8 协议说明；将总览 Mermaid 流程图升级覆盖 13×3（含 v2 修复版）+ E7 + E8；对齐 E6 正文计数（13 条共享指纹 / 26 条 E6 记录 / 6,500 条 MATH-500 预测与 5,500 条近同串审计范围）；补入 `v2` 与 E0–E8 全链路 STAR 串联；更新面试 Q31–Q34 并新增 **Q35–Q39**（DAPO 队列快照回归、`trl==1.20.0` 梯度对齐、E7 RM vs 投票与 DPO 隐式奖励、E8 WSL 排障与单卡 5.88h 分阶段耗时拆解——实证 vLLM 将生成砍掉 47% 但非生成环节抵消加速）；同步文末“后续可选扩展”。
+  - [PROGRESS.md](PROGRESS.md)：更新顶部恢复入口至 E0–E8，在“当前任务与阶段”总表补齐 P0（快照修复/TRL 对齐/CI）、E7、E8 三行状态记录，并追加本次总校准日志。
+- **验证结果**：`README.md` / `PROJECT_PLAN.md` / `learning_notes.md` 全部本地 Markdown 链接校验通过，旧口径复扫 0 命中、密钥扫描 0 命中、`git diff --check` 通过；离线运行 `uv run --locked ruff check .`、`ruff format --check .`（104 文件全绿）、`pytest -q` → **`487 passed, 5 skipped`**。
+
+**验收条件：** 全项目 **E0–E6 13×3 全矩阵（13 `Val-500` + 2 `Pass@k` + 26 `--final` 盲测 + 12 PNG）** + **P0 快照修复 / TRL 数值对齐 / GitHub Actions CI** + **E7 奖励建模与 Best-of-N** + **E8 单卡 `verl + vLLM` 925 轮正式 GRPO** 全部验收同步私有 Forge，全套文档口径一致、离线检查 **`487 passed, 5 skipped`** 并推送至 `origin/main`。
