@@ -1,0 +1,357 @@
+stage: E8
+date: '2026-12-18'
+algorithm: GRPO-verl
+scope: full
+run_id: 39uvtqt4
+analysis_author: assistant
+objective: 从共同 Initial 出发，在单卡上执行 925 轮 verl GRPO，核对与 E1 相同的训练题序、回答数和优化器调用数，按 vLLM 贪心协议配对比较 Val-500。
+command: uv run --offline --locked python -u scripts/train_verl.py --full
+environment:
+  path: configs/verl-requirements.txt
+  sha256: 4860e6d8491de71ac56aa5cc7de3038e4deeccb941f3443fa3230185d23b6ed8
+config:
+  path: configs/verl_grpo_gsm8k_seed42.yaml
+  sha256: 4399e50945a12b03993b10a52f8766839ad2240d74359b82fff4b74098f0f931
+budget_config:
+  path: configs/grpo_gsm8k_seed42.yaml
+  sha256: 55c19d3c9beaef234180744006f22024e2ef454cc8337f2339f47b825f599eb2
+seed: 42
+initial_revision: 7ae557604adf67be50417f59c2c2f167def9a775
+validation_sha256: 0828636e5fe1c20ad937396f2241ab2cefa23ac1d0be931be0274d5601cddb14
+initial_difficulty_source:
+  path: outputs/evaluation/gsm8k-sampling-eb0dq0w0/difficulty_groups.json
+  sha256: b3606404a69a18b8c946753d85f27696310aeb9c3616d17d69ffd61a0ea42818
+same_question_order_as:
+  path: outputs/grpo/grpo-train-820ehmnd/rollout_summary.jsonl
+  sha256: 02c5c55c904aedb76d9a3dc1845c9825dc49e4c8316ed995390b981427f01ace
+protocol:
+  validation: vLLM greedy
+  val_batch_size: 32
+  max_new_tokens: 512
+  training_steps: 925
+  training_questions: 3700
+  prompts_per_step: 4
+  n: 8
+  ppo_epochs: 2
+artifacts:
+  training.json:
+    path: outputs/e8/grpo-full-o230av1g/training.json
+    sha256: fbac8ef1877f52ff04913108778308eb1b6d112db41e31578fbc5b7ba1bb9ece
+  metrics.jsonl:
+    path: outputs/e8/grpo-full-o230av1g/metrics.jsonl
+    sha256: e7a527ed953ed28c2643083ad21cb6d17e003267c2760dec14642b0afc123bdc
+  samples.jsonl:
+    path: outputs/e8/grpo-full-o230av1g/samples.jsonl
+    sha256: c30b8d089e70d94b8166ded13e00107f43d916178cc4a1ac0dcb2ec3dbc5cc55
+  optimizer.jsonl:
+    path: outputs/e8/grpo-full-o230av1g/optimizer.jsonl
+    sha256: eb0b4d139e0586e0c36229022da2ebdf5a066fe50892a5c6dc517dc9d1454dbd
+  preparation.json:
+    path: outputs/e8/grpo-full-o230av1g/preparation.json
+    sha256: 2e5ce8d5c3cd07c08ac37d2466f5e667a476a1c7e5d55a0c62020b8b38ebf5b0
+  validation/0.jsonl:
+    path: outputs/e8/grpo-full-o230av1g/validation/0.jsonl
+    sha256: a2bc71ad6eddc5aea60ad78c155c0cd99fb54fbaead10eeff65013354c0b0ac7
+  validation/925.jsonl:
+    path: outputs/e8/grpo-full-o230av1g/validation/925.jsonl
+    sha256: ef79416d3013ec0fb85b681e83a122e805bc57480daa4fe3f661ccb0dc86b295
+queue_events:
+  path: outputs/e8local-vkyhmkz_/events.jsonl
+  sha256: 88d8e8e208b9e1d57e49055f5c5fcc8deccd296ea243c4426eff12d527078222
+returncode: 0
+checkpoint: checkpoints/global_step_925/actor/huggingface
+files_sha256:
+  model.safetensors.index.json: a42d19e19132eb00c61f29781115e432e761dbcf61f5397fc40bcf9d1dbc43eb
+  chat_template.jinja: cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f
+  config.json: f6288656b5fa7889b4afcb6c0aab8c31f91b824409fb76ec400a75f295a28365
+  generation_config.json: 5f4f6c1e516e068f5e274464d89fcbdf8139d18695556d4d965c56b7ebbb4235
+  tokenizer.json: 3fd169731d2cbde95e10bf356d66d5997fd885dd8dbb6fb4684da3f23b2585d8
+  tokenizer_config.json: 1cc816812993bff176eb4f7495433b736f06fba9b6e7b05cac7b4a1780650c95
+  model-00001-of-00001.safetensors: 02776c2eaa4e5ec676978995159de303fa67544921fbd70e7207f247c5495581
+train:
+  examples: 29600
+  correct: 17584
+  accuracy: 0.5940540540540541
+  tokens: 8277051
+  outcomes:
+    correct: 17584
+    incorrect: 10534
+    format_failure: 141
+    parse_failure: 114
+    truncated: 1227
+before:
+  examples: 500
+  correct: 314
+  accuracy: 0.628
+  tokens: 146446
+  outcomes:
+    correct: 314
+    incorrect: 159
+    format_failure: 8
+    parse_failure: 2
+    truncated: 17
+  correct_by_initial_difficulty:
+    easy: 118
+    medium: 123
+    hard: 73
+  wilson_95:
+  - 0.5848089173303663
+  - 0.6692392515114762
+  length_mean: 292.892
+  length_p95: 471.2999999999997
+after:
+  examples: 500
+  correct: 344
+  accuracy: 0.688
+  tokens: 128785
+  outcomes:
+    correct: 344
+    incorrect: 142
+    format_failure: 0
+    parse_failure: 2
+    truncated: 12
+  correct_by_initial_difficulty:
+    easy: 119
+    medium: 132
+    hard: 93
+  wilson_95:
+  - 0.6460861967117412
+  - 0.727047051274715
+  length_mean: 257.57
+  length_p95: 446.2999999999997
+paired:
+  questions: 500
+  improved: 76
+  regressed: 46
+  delta_pp: 6.0
+  mcnemar_p: 0.008381134037666344
+paired_by_initial_difficulty:
+  easy:
+    questions: 122
+    improved: 4
+    regressed: 3
+    delta_pp: 0.81967
+    mcnemar_p: 1.0
+  medium:
+    questions: 157
+    improved: 26
+    regressed: 17
+    delta_pp: 5.73248
+    mcnemar_p: 0.22205282015602368
+  hard:
+    questions: 221
+    improved: 46
+    regressed: 26
+    delta_pp: 9.04977
+    mcnemar_p: 0.02446090732832428
+groups:
+  correct_histogram:
+    0: 461
+    1: 281
+    2: 289
+    3: 279
+    4: 270
+    5: 308
+    6: 372
+    7: 484
+    8: 956
+  mixed_groups: 2283
+  zero_variance_groups: 1417
+  zero_variance_tokens: 3029375
+optimizer_steps: 1850
+nonzero_lr_steps: 1848
+max_lr: 1.0e-06
+first_peak_lr_rollout: 47
+elapsed_seconds: 21169.385189331
+peak_actor_gib:
+  allocated: 9.359336853027344
+  reserved: 12.623046875
+training_seconds:
+  step: 20831.867
+  gen: 5780.7275
+  ref: 1987.5666
+  old_log_prob: 1672.6958
+  adv: 29.7062
+  update_actor: 10445.9711
+  update_weights: 885.0753
+  save_checkpoint: 21.7043
+  testing: 120.7533
+rollout_segments_ending_at:
+- 150
+- 300
+- 450
+- 600
+- 750
+- 925
+mean_by_segment:
+  critic/score/mean:
+  - 0.535625
+  - 0.5889583
+  - 0.5885417
+  - 0.6095833
+  - 0.5972917
+  - 0.6371429
+  actor/entropy:
+  - 0.2243607
+  - 0.1782773
+  - 0.2005995
+  - 0.1973587
+  - 0.2126655
+  - 0.1968746
+  actor/grad_norm:
+  - 2.0047439
+  - 1.7667606
+  - 1.8284173
+  - 1.8841501
+  - 1.8948976
+  - 1.8831525
+  actor/kl_loss:
+  - 0.0197436
+  - 0.0431308
+  - 0.0529298
+  - 0.0569104
+  - 0.0533607
+  - 0.0506476
+  actor/pg_clipfrac:
+  - 0.0010024
+  - 0.0012573
+  - 0.0010761
+  - 0.0008774
+  - 0.000713
+  - 0.0005984
+  rollout_corr/k3_kl:
+  - 0.0005087
+  - 0.0005255
+  - 0.0005026
+  - 0.0005104
+  - 0.0005234
+  - 0.0005145
+  response_length/mean:
+  - 285.9029167
+  - 290.8316667
+  - 286.9254167
+  - 271.5491667
+  - 272.9491667
+  - 271.0519643
+rollout_corr_k3_mean: 0.000514187929031716
+kl_loss_mean: 0.046242855425555264
+checkpoint_weights:
+  150:
+    path: outputs/e8/grpo-full-o230av1g/checkpoints/global_step_150/actor/huggingface/model-00001-of-00001.safetensors
+    sha256: 7fc766b1fff37c659c33f4649abe2a924034efaa9b29509ff0101c7b82d35d68
+  300:
+    path: outputs/e8/grpo-full-o230av1g/checkpoints/global_step_300/actor/huggingface/model-00001-of-00001.safetensors
+    sha256: c7e17154c65eec433ea7797a691d2ce31d891600ee363ca6c3fa1b329478fc11
+  450:
+    path: outputs/e8/grpo-full-o230av1g/checkpoints/global_step_450/actor/huggingface/model-00001-of-00001.safetensors
+    sha256: e875bb05cc21614f27a2ee76059c95fa6762cb567ae59f3bf02187a3d2df5810
+  600:
+    path: outputs/e8/grpo-full-o230av1g/checkpoints/global_step_600/actor/huggingface/model-00001-of-00001.safetensors
+    sha256: e8ef9d971e96ef7ddd1f38466f4e23c314a09e9915397bb847639c167c69b7fc
+  750:
+    path: outputs/e8/grpo-full-o230av1g/checkpoints/global_step_750/actor/huggingface/model-00001-of-00001.safetensors
+    sha256: 1bdeea0cf6c538f2e7efff45f6a8e5446543e3b08cfb7032230051eaafb8289a
+  900:
+    path: outputs/e8/grpo-full-o230av1g/checkpoints/global_step_900/actor/huggingface/model-00001-of-00001.safetensors
+    sha256: 11afaa7747478c7d495323afdb20a5b62100e32ef20732e13835dab9888ded51
+  925:
+    path: outputs/e8/grpo-full-o230av1g/checkpoints/global_step_925/actor/huggingface/model-00001-of-00001.safetensors
+    sha256: 02776c2eaa4e5ec676978995159de303fa67544921fbd70e7207f247c5495581
+rollout_tokens_per_generation_second: 1431.84
+interrupted_attempt:
+  run_id: 2fj60rxu
+  reason: Ray GCS 心跳超时。第 19 轮有优化器记录，完整的损失日志到第 18 轮。
+  summary:
+    path: outputs/e8/grpo-full-q_gvt5_h/training.json
+    sha256: 2a0e1a4f60a263942fcc0fc03fa2cf6659ae879237371ee8e4f1a4dfbeaed00f
+  samples:
+    path: outputs/e8/grpo-full-q_gvt5_h/samples.jsonl
+    sha256: 333a03df7d2c184a9458f1dce17202c4a43487b8867ee42b979a5bf0b8a48f96
+  metrics:
+    path: outputs/e8/grpo-full-q_gvt5_h/metrics.jsonl
+    sha256: 223eee18a29a3d81f424a8f264b942107ac5bf90b8f7256ec48aaef5f9a4aaab
+  optimizer:
+    path: outputs/e8/grpo-full-q_gvt5_h/optimizer.jsonl
+    sha256: 3c37bebd9406603ab6eb46b5db9619a1d57ebffd7070f0ab4da4a1e6ca4f7814
+  training_steps_logged: 18
+  optimizer_calls: 38
+  elapsed_seconds: 731.8314934310001
+  train:
+    examples: 608
+    correct: 256
+    accuracy: 0.42105263157894735
+    tokens: 197817
+    outcomes:
+      correct: 256
+      incorrect: 250
+      format_failure: 47
+      parse_failure: 6
+      truncated: 49
+  groups:
+    correct_histogram:
+      0: 17
+      1: 11
+      2: 8
+      3: 3
+      4: 3
+      5: 11
+      6: 13
+      7: 5
+      8: 5
+    mixed_groups: 54
+    zero_variance_groups: 22
+    zero_variance_tokens: 61663
+  before:
+    examples: 500
+    correct: 319
+    accuracy: 0.638
+    tokens: 146197
+    outcomes:
+      correct: 319
+      incorrect: 156
+      format_failure: 6
+      parse_failure: 2
+      truncated: 17
+    correct_by_initial_difficulty:
+      easy: 119
+      medium: 124
+      hard: 76
+    wilson_95:
+    - 0.5949717262107974
+    - 0.6789239558218143
+    length_mean: 292.394
+    length_p95: 463.14999999999986
+  peak_actor_gib_logged:
+    allocated: 9.359336853027344
+    reserved: 11.6796875
+pilot_report:
+  path: reports/notes/e8_verl_grpo.yaml
+  sha256: 5e55cdf04b7f41b6ced9b64c77deb5790f6a187d008a61244b95bdc50fb0854c
+baseline_variability:
+  pilot_to_full:
+    previous_initial_correct: 312
+    full_initial_correct: 314
+    improved: 21
+    regressed: 19
+    identical_response_text: 207
+  interrupted_to_full:
+    previous_initial_correct: 319
+    full_initial_correct: 314
+    improved: 18
+    regressed: 23
+    identical_response_text: 230
+observations:
+- 同一次 vLLM 贪心 Val-500 从 314/500 到 344/500。76 题转对，46 题转错，净增 6.0 个百分点，精确双侧 McNemar p=0.008381。Easy、Medium、Hard 分别净增 1、9、20 题。
+- 训练从共同 Initial 独立开始。925 轮与 E1 的训练题序一致。每轮 32 条回答、两次 AdamW 调用，前两次学习率为零。全部 30,600 份输出已用原验证器重新计分，并与原始生成、标准答案、日志和成本核对。
+- FSDP 单卡 NO_SHARD，主权重 FP32，参考和生成权重 BF16。训练采样温度 1.0，验证贪心。逐序列均值聚合，KL 系数 0.02。
+- 7 份导出均有 290 个与 Initial 形状和类型一致的 BF16 张量，索引完整、权重文件哈希各异。末轮有 249 个张量与 Initial 字节不同，Transformers 在 CPU 回载，缺失、额外和形状冲突的键均为 0，试算 logits 有限。
+- 私有 Forge 显示 finished，925 行聚合损失及累计优化步、两次验证、生成成本和本地训练摘要 SHA-256 已回读核对。队列 17:02:54 写入 returncode=0，随后写入 complete=true。
+- 启动前另一次 Forge 握手超时，生成 0 条。中断尝试和短程预检的成本分别列出。
+hypotheses_pending_verification:
+- 相同 Initial 的跨运行输出变化是否与 vLLM 批处理顺序、数值精度有关，仍需独立对照。
+limitations:
+- 单训练种子。配对结果使用同一次运行的第 0 轮和第 925 轮。历史 HF 主线使用不同推理协议，分层统计为探索性分析。
+- 显存峰值为 Actor 进程的 PyTorch 指标。训练轮次耗时含权重同步和保存，全程计时另含初始化、两次验证和退出，Forge 最终同步另计。
+- vLLM 在关闭清理阶段记录了引擎退出警告。训练及两次完整验证的原始记录、导出权重和退出状态均已核对。
+next_actions: []
+owner_causal_conclusions: []

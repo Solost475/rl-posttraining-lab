@@ -30,7 +30,7 @@
 
 ## 当前任务与阶段
 
-**2026-12-18　E8 正式训练进行中**　首次尝试在第 19 轮失去 Ray 心跳，已切换到本机回环通信并从共同 Initial 重启。[925 轮与前后两次完整验证](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/39uvtqt4) 待验收。此前 32 轮仅完成流程预检。
+**2026-12-18　E8 正式实验验收通过**　单卡 verl + vLLM GRPO 从共同 Initial 完成 925 轮，29,600 条训练回答、1,850 次 AdamW 调用。同次运行的 GSM8K Val-500 贪心 **62.8% → 68.8%**，76 题转对、46 题转错，双侧精确 McNemar p=0.00838。[正式记录](reports/notes/e8_verl_grpo_full.yaml) · [私有 Forge](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/39uvtqt4)
 
 **2026-12-18　E7 与 E8 短程预检**　[E7](reports/notes/e7_reward_reranking.yaml) 两个 TRL 奖励模型完成训练及 N=1/2/4/8 排序。GRPO 八选一的投票为 76.8%，原配对 RM 为 73.8%。[E8](reports/notes/e8_verl_grpo.yaml) 完成单卡 verl + vLLM GRPO 32 轮、64 次 AdamW 调用，训练前后 vLLM Val-500 贪心为 62.4% → 62.6%。数据和统计口径独立于 E6。
 
@@ -988,4 +988,12 @@ GPU 检查实际使用：
 
 - **已接入**　原训练对话已停止轮询。独立 tmux 会话 `notify-e8local` 通过 Linux pidfd 等待 E8 队列管理进程退出，已核对绑定的 PID。退出后读取队列末条记录，通过 `codex queue --resume` 向原对话投递一次状态和目录，投递记录见 `outputs/e8local-vkyhmkz_/notification.log`。
 - **验证**　用临时进程和模拟投递端验证了命令和已有队列两种模式，覆盖成功、失败、缺失或损坏的退出记录、重复启动和日志隔离。Ruff 与格式通过，CPU 测试 487 项通过，5 项 GPU 测试跳过。
-- **待验收**　E8 仍在运行。退出后确认主对话收到单条通知，按上文 925 轮预算与验证条件验收。自动唤醒依赖本机 Codex 守护进程，若仅入队成功，查看投递日志中的唤醒警告。
+- **实测**　原对话收到一次退出通知。队列先写 `returncode=0`，再写 `complete=true`，通知脚本仅读末行，显示退出码未知。核对 `events.jsonl`、`training.json` 和原始记录后确认任务成功。
+
+### 2026-12-18　E8 正式 925 轮与两次 Val-500 验收通过
+
+- **完成**　北京时间 17:02:54，队列 `outputs/e8local-vkyhmkz_` 成功退出。`outputs/e8/grpo-full-o230av1g` 的 3,700 道题与 E1 GRPO 顺序完全一致，训练和验证题号交集为空。925 轮中每轮 4 题 × 8 条、两次 AdamW 调用，1,850 次调用中 1,848 次学习率为正。连续轮号、各轮题号、分数、token 数与优化器序号均已核对，逐轮数值指标全部有限。
+- **验证**　用[原验证器](src/rewards/verifier.py)重算全部 30,600 个回答，逐条匹配 verl 的生成、标准答案和评分记录。vLLM 贪心从 314/500 到 344/500，净增 30 题，其中 Easy +1、Medium +9、Hard +20。格式失败 8 → 0，截断 17 → 12。使用本次第 0 轮为基线，32 轮预检与中断尝试的初始分数单列。[完整统计及指纹](reports/notes/e8_verl_grpo_full.yaml)
+- **成本**　训练生成 8,277,051 token，含 1,417 个零方差组的 3,029,375 token。两次验证共 275,231 token。925 轮耗时 20,831.9 秒，含框架启动、验证及退出共 21,169.4 秒。Actor 峰值 allocated / reserved 为 9.36 / 12.62 GiB。首次中断与预检另计。[学习笔记与成本账本](reports/notes/learning_notes.md)
+- **产物**　第 150、300、450、600、750、900、925 轮权重已核对索引、形状和大小。末轮 CPU 回载 290 个 BF16 张量，249 个与 Initial 字节不同，前向 logits 有限。vLLM 在退出清理阶段记录引擎退出警告，末次 500 条输出及其指标均已核实。私有 Forge `39uvtqt4` 为 finished，925 行损失与累计步数、两次验证、生成成本及摘要 SHA-256 均匹配。E8 的正式训练和 Val-500 验收项已全部满足。
+- **检查**　[正式记录](reports/notes/e8_verl_grpo_full.yaml) 的 25 个来源路径及 SHA-256 全部通过复核，含 7 份不同的权重文件。已更新 [README](README.md)、[计划](PROJECT_PLAN.md) 与学习笔记。Ruff、格式和差异检查通过，CPU 套件 487 项通过，5 项可选 GPU 集成测试按约定跳过。GPU 实测来自本次 `--full` 任务。
