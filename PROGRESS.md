@@ -1014,7 +1014,7 @@ GPU 检查实际使用：
 
 - **完成内容**：按用户反馈重构 [reports/notes/learning_notes.md](reports/notes/learning_notes.md) 的结构与行文风格（零数据删减、全部真实指标/链接/Mermaid 图完整保留）：
   - 恢复清爽文首：移除挤在 `表 0a` 前面的约 200 行审计体文本，文首只保留总览表（`表 0a` / `表 0b` + 4 条一句话速览）、全项目演进图、`表 1` 与按 E0→E8 时间顺排的 `表 2` 成本账本。
-  - 顺好正文顺序并统一“先讲动机→打比方讲原理→表格带人话解读→故事式排障→STAR 复盘”带读风格：将“拼车算账”快照 Bug 修复 + TRL 对答案 + `v2` 三基准复核顺回 E4 DAPO 章节尾部；在 E6 后新增独立 `## E7`（阅卷老师 RM vs 多数投票）与 `## E8`（单卡 WSL2 `verl + vLLM + Ray` 四大系统坑 + 原生 HF vs vLLM 分阶段耗时对比表）；同步润色面试 Q35–Q39。
+  - 顺好正文顺序并统一“先讲动机→打比方讲原理→表格带人话解读→故事式排障→STAR 复盘”带读风格：在 DAPO 章节新增独立的 **`kl_beta = 0` vs `kl_beta = 0.01` 直观正面对决**（含旧版/修复版 `v2` 双代 1v1 总表及三基准准确率/遗忘翻转双 Mermaid 图）；将“拼车算账”快照 Bug 修复 + TRL 对答案 + `v2` 三基准复核顺回 E4 DAPO 章节尾部；在 E6 后新增独立 `## E7`（阅卷老师 RM vs 多数投票）与 `## E8`（单卡 WSL2 `verl + vLLM + Ray` 四大系统坑 + 原生 HF vs vLLM 分阶段耗时对比表）；同步润色面试 Q35–Q39。
 - **验证结果**：`learning_notes.md` 全部本地 Markdown 链接与 Mermaid 语法复核通过、`git diff --check` 通过、零密钥泄漏；离线测试沿用当日全绿记录（`487 passed, 5 skipped`，本次纯 Markdown 修订未改动代码）。
 
 **验收条件：** 全项目 **E0–E6 13×3 全矩阵（13 `Val-500` + 2 `Pass@k` + 26 `--final` 盲测 + 12 PNG）** + **P0 快照修复 / TRL 数值对齐 / GitHub Actions CI** + **E7 奖励建模与 Best-of-N** + **E8 单卡 `verl + vLLM` 925 轮正式 GRPO** 全部验收同步私有 Forge，全套文档口径一致、离线检查 **`487 passed, 5 skipped`** 并推送至 `origin/main`。
