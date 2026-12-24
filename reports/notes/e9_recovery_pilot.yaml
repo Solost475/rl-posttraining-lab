@@ -1,0 +1,100 @@
+stage: E9
+date: '2026-12-24'
+part: pilot
+analysis_author: assistant
+status: verified
+run_id: qzxtj0jo
+parent_run: i6wum5gg
+checkpoint_sha256: 0d9cbd96bf00d27b90042351175192d11609cb2f7fc240a0d1839a391f31631f
+config:
+  path: configs/recovery_gsm8k_seed42.yaml
+  sha256: 620fbd5bee49a56191e4ed6bd2bd1a94e4703c87ccc7c1bee80d39436e690d3b
+artifacts:
+  summary.json:
+    path: outputs/e9/e9pilot-fd41a0e138/recovery-pilot-1yl5kvn3/summary.json
+    sha256: f27723a674489af2793738697c9b3e15eac912c5c6860fc66ed06f0d2871dbb0
+  preparation.json:
+    path: outputs/e9/e9pilot-fd41a0e138/recovery-pilot-1yl5kvn3/preparation.json
+    sha256: e4d051a7e81f33e342bb979ab675d7473fdd059ba1381f89a3b887eefe24d9c4
+  greedy.jsonl:
+    path: outputs/e9/e9pilot-fd41a0e138/recovery-pilot-1yl5kvn3/greedy.jsonl
+    sha256: 52a9f49ed3762edd55ed48264a23635358af2446689e4ff2945f46f1a2d55e95
+  sampling.jsonl:
+    path: outputs/e9/e9pilot-fd41a0e138/recovery-pilot-1yl5kvn3/sampling.jsonl
+    sha256: fefb4d3f57559ca9ef2dc0c243fd0b44fa635f07531054c1bb76802f4a969644
+  selection.jsonl:
+    path: outputs/e9/e9pilot-fd41a0e138/recovery-pilot-1yl5kvn3/selection.jsonl
+    sha256: 2e15887d4895e2314aa9d691647e15e47f5868baf26b98945aa17e79c62dbb7b
+protocol:
+  source_optimizer_step: 1850
+  train_sha256: 57dc4bbb90d3fa8ee56302b407c687ec9abefab992e4c77af16272e47420131e
+  validation_sha256: 0828636e5fe1c20ad937396f2241ab2cefa23ac1d0be931be0274d5601cddb14
+  selection_seed: 42
+  evaluation_seed: 42
+  greedy_batch_size: 32
+  num_samples: 8
+  temperature: 1.0
+  top_p: 1.0
+  top_k: 0
+  batch_size: 8
+  max_new_tokens: 512
+  max_negative_token_gap: 64
+train_questions: 512
+greedy_outcomes:
+  incorrect: 145
+  correct: 348
+  truncated: 15
+  parse_failure: 4
+sampled_questions: 164
+sampling_outcomes:
+  incorrect: 801
+  correct: 357
+  truncated: 130
+  parse_failure: 21
+  format_failure: 3
+recoverable_questions: 115
+included_triplets: 80
+triplet_yield: 0.15625
+reason_counts:
+  included: 80
+  no_correct_sample: 49
+  greedy_correct: 348
+  length_gap: 15
+  same_wrong_answer: 5
+  invalid_greedy: 11
+  no_numeric_negative: 4
+lengths:
+  mean_chosen: 317.675
+  mean_sampled_negative: 326.9125
+  mean_greedy_negative: 325.15
+  median_negative_gap: 27.5
+  max_negative_gap: 64
+  max_encoded_length: 618
+costs:
+  known_generated_tokens_total: 610202
+  selected_tokens: 77579
+  discarded_tokens: 532623
+  known_generation_seconds_total: 355.39500395231886
+  elapsed_seconds: 365.0915909559699
+  peak_memory_allocated_bytes: 1801386496
+  peak_memory_reserved_bytes: 2634022912
+  cost_incomplete: false
+  attempted_generations: 1824
+  successful_generations: 1824
+  greedy_tokens: 149325
+  greedy_seconds: 140.6235833981773
+  greedy_correct: 348
+  sampling_tokens: 460877
+  sampling_seconds: 214.77142055414157
+  sampling_correct: 357
+observations:
+- 先导输出逐条重判一致，题目、顺序、三元组索引和成本回放通过。37 条 Forge 历史及摘要指纹匹配。
+- 80 组可用三元组的 240 条回答均通过对话模板边界和 1,024 token 长度检查。
+limitations:
+- 仅统计训练分片的配对产量。温度采样只覆盖贪心失败题。
+- 正确性按最终答案判定，推理过程质量需另行核查。
+hypotheses_pending_verification:
+- 贪心错解与同题不同数值的采样错解作为 DPO 负例的效果差异，待 E10 验证。
+next_actions:
+- 保持同一模型和筛选规则，继续采集剩余 2,761 题。
+owner_causal_conclusions: []

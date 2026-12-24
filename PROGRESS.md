@@ -30,7 +30,7 @@
 
 ## 当前任务与阶段
 
-**2026-12-24　路线 B 已选定，E9 采样入口检查通过**　先导目标是核验严格匹配的偏好样本产量、长度和实际生成成本。512 题 GPU 先导待验收。[E9–E12 计划](PROJECT_PLAN.md#路线-b从多次采样到单次答对)
+**2026-12-24　E9 先导验收通过**　512 题中，164 题贪心失败，115 题追加采样命中，80 题符合偏好三元组要求。继续采集剩余 2,761 题，合并验收后冻结 E10 同题对照。[先导记录](reports/notes/e9_recovery_pilot.yaml) · [路线 B 计划](PROJECT_PLAN.md#路线-b从多次采样到单次答对)
 
 **2026-12-18　E8 正式实验验收通过**　单卡 verl + vLLM GRPO 从共同 Initial 完成 925 轮，29,600 条训练回答、1,850 次 AdamW 调用。同次运行的 GSM8K Val-500 贪心 **62.8% → 68.8%**，76 题转对、46 题转错，双侧精确 McNemar p=0.00838。[正式记录](reports/notes/e8_verl_grpo_full.yaml) · [私有 Forge](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/39uvtqt4)
 
@@ -1033,3 +1033,9 @@ GPU 检查实际使用：
 - **实现**　[命令](scripts/build_recovery_pool.py) 按[配置](configs/recovery_gsm8k_seed42.yaml)调用[采样模块](src/rollout/recovery.py)核验模型和题序指纹。先以批量 32 贪心解码，再对失败题以 T=1、每题 8 条采样。[筛选模块](src/algos/recovery_data.py)记录同题正例、两类错解的索引及排除原因。原始记录按独立运行目录保存，成本包含未选中的生成。
 - **复核**　两次 `--dry-run` 已核验 3,700 + 512 + 2,761 题互斥并覆盖训练集，均与验证集零交集。先导题号顺序的紧凑 JSON 数组 SHA-256 为 `48b07b28c5228dbd101b5d03f0f3b3a13f63516d7d0be85b1eece2f3d6a164f6`。新增[回归测试](tests/test_recovery_pool.py)覆盖分片、指纹、错题追加采样、数值去重、长度筛选和中断成本。Ruff、格式和差异检查通过，离线 CPU 套件 490 项通过，5 项可选 GPU 测试跳过。
 - **先导验收**　计划执行 `uv run --locked --offline python -I -u scripts/build_recovery_pool.py --part pilot`，任务目录 `outputs/e9/e9pilot-fd41a0e138/`。收到退出通知后，按 `512 + 8 × 贪心失败题数` 核对生成量、筛选理由、真实 token、耗时、峰值显存及私有 Forge 记录。先导只测数据产量，E10 效果另行验收。
+
+### 2026-12-24　E9 先导验收及扩样决定
+
+- **实测**　[先导](reports/notes/e9_recovery_pilot.yaml) 退出码 0。贪心 348/512 题答对，164 道错题各追加 8 条。115 题采样命中，80 题入选（15.625%）。共 1,824 条回答、610,202 个生成 token、365.1 秒，峰值显存 1.68 / 2.45 GiB。排除成本见[学习笔记](reports/notes/learning_notes.md#e9从多次采样到单次答对)。
+- **核验**　题号、模型、原始文件指纹、逐条判分、长度及筛选索引均匹配。240 条入选回答的完整编码最长 618 token。私有 [Forge](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/qzxtj0jo) 已完成，37 批累计生成量和成本逐行一致，摘要 SHA-256 匹配。采样入口提交 `f2c987f` 的 CI 通过。
+- **扩样**　按先导比例估算全量约 511 组。保持筛选条件，复用首批产物，用 `--part remainder` 采集另 2,761 题。题序和选样种子均为 42，扩展分片生成种子为 554。已复核三个分片无重叠，扩展题序紧凑 JSON 数组 SHA-256 为 `338a563e91ad903fab040fc9b1a373488798af85f817e5c6b762274f3988274f`。任务目录 `outputs/e9/e9rest-1bc533b927/`。下一次核验两片的完整性、成本和同题编码，随后冻结 E10 清单。
