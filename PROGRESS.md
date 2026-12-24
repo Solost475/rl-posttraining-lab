@@ -30,7 +30,7 @@
 
 ## 当前任务与阶段
 
-**2026-12-24　E9 全量采样验收通过**　3,273 道训练题中 1,032 题贪心失败，686 题追加采样命中，517 题符合偏好三元组要求。已按先导、扩展顺序冻结索引和正例指纹。[E9 清单](reports/notes/e9_recovery_full.yaml) · [路线 B 计划](PROJECT_PLAN.md#路线-b从多次采样到单次答对)
+**2026-12-24　E9 已验收，E10 三组训练数据核验通过**　3,273 道训练题中 1,032 题贪心失败，686 题追加采样命中，517 题符合偏好三元组要求。已按先导、扩展顺序冻结索引和正例指纹。E10 的 GPU 训练与验证结果待验收。[E9 清单](reports/notes/e9_recovery_full.yaml) · [路线 B 计划](PROJECT_PLAN.md#路线-b从多次采样到单次答对)
 
 **2026-12-18　E8 正式实验验收通过**　单卡 verl + vLLM GRPO 从共同 Initial 完成 925 轮，29,600 条训练回答、1,850 次 AdamW 调用。同次运行的 GSM8K Val-500 贪心 **62.8% → 68.8%**，76 题转对、46 题转错，双侧精确 McNemar p=0.00838。[正式记录](reports/notes/e8_verl_grpo_full.yaml) · [私有 Forge](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/39uvtqt4)
 
@@ -1045,3 +1045,9 @@ GPU 检查实际使用：
 - **扩展**　退出码 0，2,761 题中 868 题追加采样，571 题命中，437 题入选。9,705 条回答、3,193,247 token、1,892.9 秒。私有 [Forge](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/15vkwbmh) 为 finished，196 批的逐批累计成本和摘要 SHA-256 匹配。
 - **复核**　两片共 11,529 条回答逐条判分、复核题号及筛选。合计 3,803,449 token、2,258.0 秒。517 组三元组的 1,551 条回答均可编码，最长 665 token。固定 [E9 清单](reports/notes/e9_recovery_full.yaml) 中两个分片的摘要、题号及样本索引和正例文本哈希，成本及排除分解见[学习笔记](reports/notes/learning_notes.md#e9从多次采样到单次答对)。
 - **下一步**　E10 让 B、C、D 独立加载同一 GRPO-925，核对 517 道题、顺序及正例，比较 C、D 的负例选择效果。主指标为 HF Val-500 同题贪心准确率，另查 103 道潜能题及 347 道原对题的表现。
+
+### 2026-12-24　E10 受控训练与评测入口
+
+- **实现**　[数据读取](src/algos/recovery_dataset.py)逐分片核对来源、训练集覆盖、选择索引、模板和长度，复用现有 SFT、DPO 训练循环与 HF 贪心评测。三组从同一 GRPO-925 重新载入，DPO 在更新前用该权重预计算参考概率。按 [E10 配置](configs/recovery_training_gsm8k_seed42.yaml)统一 seed 42、1 epoch、每步 8 题、学习率 5e-7，DPO β=0.1。评测登记放在 `reports/recovery/`，与 E6 分开。
+- **检查**　[入口](scripts/train_recovery.py) `--dry-run --no-track` 实读同一批 517 题，逐题正例索引、顺序、编码哈希 `98525594253acd41c021fdb94803ada8ddd30d6309e4595cd974f97a0fe1ef65` 一致。两种 DPO 训练参数除名称外相同。[合成端到端测试](tests/test_recovery_pool.py)覆盖分片合并、三组优化和导出、两种负例、首步 DPO 损失及指纹篡改拒绝。Ruff、格式通过，491 项 CPU 测试通过，5 项可选 GPU 测试跳过。
+- **执行与验收**　任务目录 `outputs/e10/e10-292a7ad844/`。依次执行 `rsft`、`sampled`、`greedy`，可用 `--arm` 指定单组。验收每组 65 次优化、完整末轮权重、500 份贪心回答及私有 Forge 记录。对齐原始 GRPO `h4q6xteu` 及采样 `v3iwjzhk`，报告各组转化、退化与主比较 D 对 C。E11 根据结果决定。

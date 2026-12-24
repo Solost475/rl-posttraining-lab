@@ -1,0 +1,28 @@
+# E10：三组独立从同一 GRPO 开始。C、D 仅改变负例来源。
+evaluation_config: eval_gsm8k.yaml
+tracking_config: forge.yaml
+rollout_pool_summary: ../reports/notes/e9_recovery_full.yaml
+stage: E10
+training_seed: 42
+learning_rate: 0.0000005
+epochs: 1
+micro_batch_size: 1
+gradient_accumulation_steps: 8
+max_sequence_length: 1024
+weight_decay: 0.01
+optimizer_foreach: false
+max_grad_norm: 1.0
+warmup_ratio: 0.05
+gradient_checkpointing: true
+checkpoint_every_steps: 0
+upload_checkpoint_weights: false
+dpo:
+  beta: 0.1
+  ref_precompute_batch_size: 1
+monitoring:
+  evaluate_on_start: false
+  validation_every_steps: 0
+  generation_every_steps: 0
+  diagnostics_every_steps: 10
+  entropy_tokens_per_batch: 8
+  final_evaluation: true

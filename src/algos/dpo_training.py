@@ -19,6 +19,7 @@ from transformers import AutoTokenizer, PreTrainedModel
 
 from algos import dpo, dpo_data, sft
 from algos.dpo_data import DPOCollator, DPOPair, select_and_encode_dpo_pairs
+from algos.recovery_dataset import load_recovery_dataset
 from algos.sft_data import load_training_split
 from algos.sft_training import save_checkpoint
 from eval.gsm8k import load_evaluation_config, sha256_file
@@ -28,6 +29,7 @@ from monitor.sft_metrics import sample_indices
 from monitor.sft_monitor import SFTMonitor, SFTMonitoringConfig, system_metrics
 from rewards import verifier as verifier_module
 from rollout import hf_backend
+from rollout.checkpoints import RECOVERY_ALGORITHMS
 from rollout.hf_backend import load_initial, read_initial_manifest
 
 
@@ -54,8 +56,15 @@ class DPOConfig:
     ref_precompute_batch_size: int = 8
     optimizer_foreach: bool = False
     monitoring: SFTMonitoringConfig = field(default_factory=SFTMonitoringConfig)
+    algorithm: str = "DPO"
 
     def __post_init__(self) -> None:
+        if self.algorithm not in (
+            "DPO",
+            RECOVERY_ALGORITHMS["sampled"],
+            RECOVERY_ALGORITHMS["greedy"],
+        ):
+            raise ValueError("Unknown DPO algorithm")
         for name in (
             "epochs",
             "micro_batch_size",
@@ -218,23 +227,42 @@ def run_dpo(
     if limit is not None and limit > len(rows):
         raise ValueError("limit exceeds the training split")
     selected = rows if limit is None else rows[:limit]
-    tokenizer = AutoTokenizer.from_pretrained(
-        Path(initial["local_path"]),
-        local_files_only=True,
-        trust_remote_code=False,
-    )
     provisional = limit is not None or max_steps is not None
-    pairs, audit, pool_provenance = select_and_encode_dpo_pairs(
-        config.rollout_pool_summary,
-        selected,
-        tokenizer,
-        expected_train_sha256=manifest["splits"]["train"]["sha256"],
-        expected_initial_revision=initial["revision"],
-        prompt_template=evaluation.prompt_template,
-        max_sequence_length=config.max_sequence_length,
-        selection_seed=config.training_seed,
-        allow_provisional_pool=provisional,
-    )
+    recovery = None
+    if config.algorithm == "DPO":
+        tokenizer = AutoTokenizer.from_pretrained(
+            Path(initial["local_path"]),
+            local_files_only=True,
+            trust_remote_code=False,
+        )
+        pairs, audit, pool_provenance = select_and_encode_dpo_pairs(
+            config.rollout_pool_summary,
+            selected,
+            tokenizer,
+            expected_train_sha256=manifest["splits"]["train"]["sha256"],
+            expected_initial_revision=initial["revision"],
+            prompt_template=evaluation.prompt_template,
+            max_sequence_length=config.max_sequence_length,
+            selection_seed=config.training_seed,
+            allow_provisional_pool=provisional,
+        )
+    else:
+        recovery = load_recovery_dataset(
+            config.rollout_pool_summary,
+            evaluation,
+            manifest,
+            rows,
+            algorithm=config.algorithm,
+            max_sequence_length=config.max_sequence_length,
+            limit=limit,
+        )
+        tokenizer = recovery.tokenizer
+        pairs, audit, pool_provenance = (
+            recovery.pairs,
+            recovery.audit,
+            recovery.provenance,
+        )
+    selected_count = len(pairs) if recovery is not None else len(selected)
     pad_id = (
         tokenizer.pad_token_id
         if tokenizer.pad_token_id is not None
@@ -269,7 +297,7 @@ def run_dpo(
         "mode": "dpo_data_preparation",
         "status": "prepared",
         "dry_run": dry_run,
-        "algorithm": "DPO",
+        "algorithm": config.algorithm,
         "stage": config.stage,
         "provisional": provisional,
         "training_seed": config.training_seed,
@@ -287,9 +315,9 @@ def run_dpo(
         or config.monitoring.generation_every_steps
         else None,
         "train_split_examples": len(rows),
-        "selected_examples": len(selected),
+        "selected_examples": selected_count,
         "included_pairs": len(pairs),
-        "excluded_examples": len(selected) - len(pairs),
+        "excluded_examples": selected_count - len(pairs),
         "included_input_tokens_per_epoch": sum(
             len(p.chosen_input_ids) + len(p.rejected_input_ids) for p in pairs
         ),
@@ -327,7 +355,7 @@ def run_dpo(
     summary: dict[str, Any] = {
         "mode": "dpo_train",
         "status": "running",
-        "algorithm": "DPO",
+        "algorithm": config.algorithm,
         "stage": config.stage,
         "provisional": provisional,
         "training_seed": config.training_seed,
@@ -371,7 +399,7 @@ def run_dpo(
                 tracker = ForgeRun(
                     tracking,
                     stage=config.stage,
-                    algorithm="DPO",
+                    algorithm=config.algorithm,
                     job_type="train",
                     dataset=f"gsm8k-pairs{len(pairs)}",
                     run_id=None,
@@ -397,7 +425,11 @@ def run_dpo(
             phase = "model_load"
             random.seed(config.training_seed)
             torch.manual_seed(config.training_seed)
-            _, _, model = load_initial(evaluation.model_manifest)
+            # 在第一次更新前，直接用与策略相同的起始权重预计算固定参考概率。
+            if recovery is not None:
+                _, _, model = hf_backend.load_local_model(recovery.checkpoint)
+            else:
+                _, _, model = load_initial(evaluation.model_manifest)
             model.float()
             model.config.use_cache = False
 

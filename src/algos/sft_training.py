@@ -16,6 +16,7 @@ from torch.utils.data import DataLoader
 from transformers import AutoTokenizer, PreTrainedModel, PreTrainedTokenizerBase
 
 from algos import sft
+from algos.recovery_dataset import load_recovery_dataset
 from algos.sft_data import SFTCollator, encode_training_examples, load_training_split
 from eval.gsm8k import load_evaluation_config, sha256_file
 from monitor import sft_metrics as metrics_module
@@ -25,9 +26,10 @@ from monitor.sft_metrics import perplexity, sample_indices, token_statistics
 from monitor.sft_monitor import SFTMonitor, SFTMonitoringConfig, system_metrics
 from rewards import verifier as verifier_module
 from rollout import hf_backend
+from rollout.checkpoints import RECOVERY_ALGORITHMS
 from rollout.hf_backend import load_initial, read_initial_manifest
 
-SUPPORTED_SFT_ALGORITHMS = ("SFT", "RSFT", "RSFT-Matched")
+SUPPORTED_SFT_ALGORITHMS = ("SFT", "RSFT", "RSFT-Matched", RECOVERY_ALGORITHMS["rsft"])
 
 
 @dataclass(frozen=True)
@@ -96,10 +98,7 @@ class SFTConfig:
             raise ValueError("Training switches must be literal booleans")
         if self.algorithm not in SUPPORTED_SFT_ALGORITHMS:
             raise ValueError(f"algorithm must be one of {SUPPORTED_SFT_ALGORITHMS}")
-        if (
-            self.algorithm in ("RSFT", "RSFT-Matched")
-            and self.rollout_pool_summary is None
-        ):
+        if self.algorithm != "SFT" and self.rollout_pool_summary is None:
             raise ValueError(f"{self.algorithm} requires rollout_pool_summary")
         if not isinstance(self.stage, str) or not self.stage:
             raise ValueError("stage must be nonempty")
@@ -188,14 +187,34 @@ def run_sft(
     if limit is not None and limit > len(rows):
         raise ValueError("limit exceeds the training split")
     selected = rows if limit is None else rows[:limit]
-    tokenizer = AutoTokenizer.from_pretrained(
-        Path(initial["local_path"]),
-        local_files_only=True,
-        trust_remote_code=False,
-    )
+    recovery = None
+    if config.algorithm == RECOVERY_ALGORITHMS["rsft"]:
+        assert config.rollout_pool_summary is not None
+        recovery = load_recovery_dataset(
+            config.rollout_pool_summary,
+            evaluation,
+            manifest,
+            rows,
+            algorithm=config.algorithm,
+            max_sequence_length=config.max_sequence_length,
+            limit=limit,
+        )
+        tokenizer = recovery.tokenizer
+    else:
+        tokenizer = AutoTokenizer.from_pretrained(
+            Path(initial["local_path"]),
+            local_files_only=True,
+            trust_remote_code=False,
+        )
     provisional = limit is not None or max_steps is not None
     pool_provenance: dict[str, Any] | None = None
-    if config.algorithm == "SFT":
+    if recovery is not None:
+        examples, audit, pool_provenance = (
+            recovery.examples,
+            recovery.audit,
+            recovery.provenance,
+        )
+    elif config.algorithm == "SFT":
         examples, audit = encode_training_examples(
             selected,
             tokenizer,
@@ -221,6 +240,7 @@ def run_sft(
             ),
             allow_provisional_pool=provisional,
         )
+    selected_count = len(examples) if recovery is not None else len(selected)
     pad_id = (
         tokenizer.pad_token_id
         if tokenizer.pad_token_id is not None
@@ -251,9 +271,8 @@ def run_sft(
         "backend_implementation": sha256_file(Path(hf_backend.__file__)),
     }
     if pool_provenance is not None:
-        from algos import rsft
-
-        fingerprints["rsft_implementation"] = sha256_file(Path(rsft.__file__))
+        if recovery is None:
+            fingerprints["rsft_implementation"] = sha256_file(Path(rsft.__file__))
         fingerprints["rollout_pool_summary"] = pool_provenance["pool_summary_sha256"]
     algo_slug = config.algorithm.lower().replace("-", "_")
     preparation: dict[str, Any] = {
@@ -280,9 +299,9 @@ def run_sft(
         "entropy_sampling": "deterministic_evenly_spaced_valid_targets_per_microbatch; nats",
         "token_accuracy_scope": "shifted_nonmasked_teacher_forced_targets_not_problem_accuracy",
         "train_split_examples": len(rows),
-        "selected_examples": len(selected),
+        "selected_examples": selected_count,
         "included_examples": len(examples),
-        "excluded_examples": len(selected) - len(examples),
+        "excluded_examples": selected_count - len(examples),
         "included_input_tokens_per_epoch": sum(len(row.input_ids) for row in examples),
         "included_response_tokens_per_epoch": sum(
             len(row.input_ids) - row.prompt_length for row in examples
@@ -399,7 +418,10 @@ def run_sft(
             phase = "model_load"
             random.seed(config.training_seed)
             torch.manual_seed(config.training_seed)
-            _, _, model = load_initial(evaluation.model_manifest)
+            if recovery is not None:
+                _, _, model = hf_backend.load_local_model(recovery.checkpoint)
+            else:
+                _, _, model = load_initial(evaluation.model_manifest)
             # fp32 主权重保留小更新，算子在 bf16 autocast 内执行；bf16 不需要 GradScaler。
             model.float()
             model.config.use_cache = False

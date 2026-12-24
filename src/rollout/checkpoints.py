@@ -9,8 +9,15 @@ from transformers import PreTrainedModel, PreTrainedTokenizerBase
 from eval.gsm8k import sha256_file
 from rollout import hf_backend
 
+RECOVERY_ALGORITHMS = {
+    "rsft": "GRPO-RSFT",
+    "sampled": "GRPO-DPO-Sampled",
+    "greedy": "GRPO-DPO-Greedy",
+}
+
 SUPPORTED_CHECKPOINT_ALGORITHMS = frozenset(
     {
+        *RECOVERY_ALGORITHMS.values(),
         "SFT",
         "RSFT",
         "RSFT-Matched",

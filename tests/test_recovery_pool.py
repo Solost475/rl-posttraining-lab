@@ -1,14 +1,19 @@
-"""E9 只用合成训练题测试分片、条件采样和同题负例匹配。"""
+"""用合成题检查 E9 采样和 E10 独立起点、正例一致性与负例选择。"""
 
+import copy
 import json
+import math
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 import yaml
+from transformers import PreTrainedModel
 
+from algos import recovery_dataset
 from eval.gsm8k import sha256_file
-from rollout import recovery
+from rollout import checkpoints, recovery
+from scripts.train_recovery import train_arm
 
 
 @pytest.fixture
@@ -154,3 +159,120 @@ def test_recovery_marks_unreturned_generation_cost_unknown(
     assert summary["known_generated_tokens_total"] == 30
     assert summary["costs"]["attempted_generations"] == 6
     assert summary["costs"]["successful_generations"] == 3
+
+
+def test_e10_replays_frozen_triplets_from_grpo_for_each_arm(
+    plan: Path,
+    tmp_path: Path,
+    sft_bundle: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    sft_tokenizer: Mock,
+    cpu_model: PreTrainedModel,
+    pool_loaders: tuple[Mock, Mock],
+) -> None:
+    def pointer(path: Path) -> dict:
+        return {"path": str(path), "sha256": sha256_file(path)}
+
+    def generate(
+        tokenizer: object,
+        model: object,
+        prompts: list[str],
+        *,
+        do_sample: bool,
+        **kwargs: object,
+    ) -> list:
+        answers = ["5", "3", "2"] if do_sample else ["2"]
+        return [
+            [dict(generation(a, i), prompt=p) for i, a in enumerate(answers)]
+            for p in prompts
+        ]
+
+    # 复用两个真实分片的写入流程，只替换推理和权重来源。
+    snapshot = tmp_path / "snapshot"
+    snapshot.write_text("frozen")
+    ckpt = recovery.read_checkpoint.return_value
+    ckpt.update(revision=sha256_file(snapshot), local_path=str(tmp_path))
+    raw = yaml.safe_load(plan.read_text())
+    raw["checkpoint_sha256"] = ckpt["revision"]
+    plan.write_text(yaml.safe_dump(raw))
+    monkeypatch.setattr(recovery_dataset, "read_checkpoint", recovery.read_checkpoint)
+    monkeypatch.setattr(recovery.hf_backend, "generate_grouped", generate)
+    loader = Mock(return_value=({}, None, None))
+    monkeypatch.setattr(recovery.hf_backend, "load_local_model", loader)
+    parts = {}
+    indices = []
+    positives = []
+    for part in ("pilot", "remainder"):
+        s = recovery.build_recovery_pool(plan, tmp_path, part=part)
+        directory = next(tmp_path.glob(f"recovery-{part}-*"))
+        parts[part] = {"summary": pointer(directory / "summary.json")}
+        for q in json.loads((directory / "preparation.json").read_text())[
+            "question_ids"
+        ]:
+            indices.append([q, 0, 1])
+            positives.append([q, generation("5")["generated_text"]])
+    ledger = {
+        "stage": "E9",
+        "status": "verified",
+        "source_checkpoint": pointer(snapshot),
+        "source_training_run_id": None,
+        "source_rollouts": pointer(tmp_path / "rollout_summary.jsonl"),
+        "train_sha256": s["train_sha256"],
+        "validation_sha256": s["validation_sha256"],
+        "parts": parts,
+        "total_questions": 4,
+        "included_triplets": 4,
+        "selection_seed": 42,
+        "max_negative_token_gap": 4,
+        "index_sha256": recovery_dataset._digest(indices),
+        "chosen_sha256": recovery_dataset._digest(positives),
+        "costs": {
+            "known_generated_tokens_total": 160,
+            "known_generation_seconds_total": 8,
+        },
+    }
+    pool = tmp_path / "full.yaml"
+    pool.write_text(yaml.safe_dump(ledger))
+    config = tmp_path / "e10.yaml"
+    settings = yaml.safe_load(sft_bundle["config"].read_text())
+    settings.update(
+        stage="E10",
+        rollout_pool_summary=pool.name,
+        dpo={"beta": 0.1, "ref_precompute_batch_size": 1},
+        monitoring={"final_evaluation": False},
+    )
+    config.write_text(yaml.safe_dump(settings))
+    monkeypatch.setattr(
+        recovery_dataset.AutoTokenizer,
+        "from_pretrained",
+        Mock(return_value=sft_tokenizer),
+    )
+    loader.reset_mock()
+    loader.side_effect = lambda source: ({}, sft_tokenizer, copy.deepcopy(cpu_model))
+    chosen_hashes = set()
+    for arm, algorithm in checkpoints.RECOVERY_ALGORITHMS.items():
+        train_arm(config, tmp_path, arm, dry_run=False, track=False)
+        loader.assert_called_with(ckpt)
+        trained = next((tmp_path / arm).glob("*/training.json"))
+        result = json.loads(trained.read_text())
+        assert result["status"] == "completed" and result["optimizer_steps"] == 2
+        assert (
+            checkpoints.read_checkpoint(
+                trained.parent / result["final_checkpoint"], sft_bundle["initial"]
+            )["algorithm"]
+            == algorithm
+        )
+        chosen_hashes.add(result["rollout_pool_provenance"]["encoded_chosen_sha256"])
+        if arm != "rsft":
+            pairs = list(map(json.loads, (trained.parent / "pairs.jsonl").open()))
+            assert [p["id"] for p in pairs] == [row[0] for row in indices]
+            assert {p["rejected_sample_index"] for p in pairs} == {
+                1 if arm == "sampled" else 0
+            }
+            first = json.loads((trained.parent / "metrics.jsonl").open().readline())
+            assert first["train/loss"] == pytest.approx(math.log(2))
+    assert len(chosen_hashes) == 1 and loader.call_count == 3
+    ledger["chosen_sha256"] = "0" * 64
+    pool.write_text(yaml.safe_dump(ledger))
+    with pytest.raises(ValueError, match="chosen fingerprint"):
+        train_arm(config, tmp_path, "greedy", dry_run=True, track=False)
