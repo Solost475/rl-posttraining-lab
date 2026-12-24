@@ -1,6 +1,6 @@
 # 项目进度
 
-更新日期：2026-12-18（Asia/Shanghai）
+更新日期：2026-12-24（Asia/Shanghai）
 
 目标：在单张 RTX 5070 Ti 上，完成数学推理模型后训练方法比较。以《单卡数学推理后训练方法比较：项目计划书》为规划依据，最新完善版（v2，2026-11-18）见 [PROJECT_PLAN.md](PROJECT_PLAN.md)。
 
@@ -29,6 +29,8 @@
 - 用户补充（2026-11-19，**P0 高优先级规则**，已写入 `AGENTS.md`）：把 [reports/notes/learning_notes.md](reports/notes/learning_notes.md) 记笔记提升为每个里程碑的**最高优先级必交付项**——每次实验/算法验收后，必须第一时间更新文首全局多方法对比看板、可视化图表（总准确率、难度分层、训练动态等）、完整成本与显存账本、代码工程坑点、STAR 叙述及面试追问，与 `PROGRESS.md` 同步提交推送，不再遗漏图表或把核心对比表埋在深处。
 
 ## 当前任务与阶段
+
+**2026-12-24　路线 B 已选定，E9 采样入口检查通过**　先导目标是核验严格匹配的偏好样本产量、长度和实际生成成本。512 题 GPU 先导待验收。[E9–E12 计划](PROJECT_PLAN.md#路线-b从多次采样到单次答对)
 
 **2026-12-18　E8 正式实验验收通过**　单卡 verl + vLLM GRPO 从共同 Initial 完成 925 轮，29,600 条训练回答、1,850 次 AdamW 调用。同次运行的 GSM8K Val-500 贪心 **62.8% → 68.8%**，76 题转对、46 题转错，双侧精确 McNemar p=0.00838。[正式记录](reports/notes/e8_verl_grpo_full.yaml) · [私有 Forge](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/39uvtqt4)
 
@@ -1018,3 +1020,16 @@ GPU 检查实际使用：
 - **验证结果**：`learning_notes.md` 全部本地 Markdown 链接与 Mermaid 语法复核通过、`git diff --check` 通过、零密钥泄漏；离线测试沿用当日全绿记录（`487 passed, 5 skipped`，本次纯 Markdown 修订未改动代码）。
 
 **验收条件：** 全项目 **E0–E6 13×3 全矩阵（13 `Val-500` + 2 `Pass@k` + 26 `--final` 盲测 + 12 PNG）** + **P0 快照修复 / TRL 数值对齐 / GitHub Actions CI** + **E7 奖励建模与 Best-of-N** + **E8 单卡 `verl + vLLM` 925 轮正式 GRPO** 全部验收同步私有 Forge，全套文档口径一致、离线检查 **`487 passed, 5 skipped`** 并推送至 `origin/main`。
+
+### 2026-12-24　路线 B 起点核查与 E9 设计
+
+- **起点**　已核验 `i6wum5gg` 正式 GRPO 的第 1,850 步文件与模型指纹，和贪心 `h4q6xteu`、采样 `v3iwjzhk` 一致。训练题与留出验证题无交集。旧离线池来自 Initial，E8 是更新中的策略，E9 需用冻结权重新采样。
+- **只读诊断**　复核 500 题与 4,500 条历史回答。贪心答错 153 题，其中 103 题有正确采样，98 题是贪心数值错解，93 题还有采样数值错解，81 题有不同数值的采样错解。以上仅描述验证集，训练集产量待实测。
+- **下一步**　实现 [E9 采样与对照协议](PROJECT_PLAN.md#路线-b从多次采样到单次答对)。先导与扩展题号互斥，逐题复核三元组、答案、长度及全部生成开销，验收后再决定扩样范围。
+
+### 2026-12-24　E9 采样入口与分片检查通过
+
+- **起点选择**　用同一批 500 题的历史记录对齐，Initial 和 GRPO-925 分别有 109 与 103 道贪心失败但采样命中的题，仅 35 道重合。主实验沿用 GRPO-925，后续如验证方法对起点的依赖，可以直接加载 Initial 做平行对照。[学习笔记](reports/notes/learning_notes.md#e9从多次采样到单次答对)
+- **实现**　[命令](scripts/build_recovery_pool.py) 按[配置](configs/recovery_gsm8k_seed42.yaml)调用[采样模块](src/rollout/recovery.py)核验模型和题序指纹。先以批量 32 贪心解码，再对失败题以 T=1、每题 8 条采样。[筛选模块](src/algos/recovery_data.py)记录同题正例、两类错解的索引及排除原因。原始记录按独立运行目录保存，成本包含未选中的生成。
+- **复核**　两次 `--dry-run` 已核验 3,700 + 512 + 2,761 题互斥并覆盖训练集，均与验证集零交集。先导题号顺序的紧凑 JSON 数组 SHA-256 为 `48b07b28c5228dbd101b5d03f0f3b3a13f63516d7d0be85b1eece2f3d6a164f6`。新增[回归测试](tests/test_recovery_pool.py)覆盖分片、指纹、错题追加采样、数值去重、长度筛选和中断成本。Ruff、格式和差异检查通过，离线 CPU 套件 490 项通过，5 项可选 GPU 测试跳过。
+- **先导验收**　计划执行 `uv run --locked --offline python -I -u scripts/build_recovery_pool.py --part pilot`，任务目录 `outputs/e9/e9pilot-fd41a0e138/`。收到退出通知后，按 `512 + 8 × 贪心失败题数` 核对生成量、筛选理由、真实 token、耗时、峰值显存及私有 Forge 记录。先导只测数据产量，E10 效果另行验收。

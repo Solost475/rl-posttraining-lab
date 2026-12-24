@@ -1,0 +1,8 @@
+# E9：固定原生 GRPO-925，复用 E0.5 的温度、采样数、提示词和验证器。
+sampling_config: eval_gsm8k_sampling.yaml
+source_run: ../outputs/grpo/grpo-train-820ehmnd
+checkpoint_sha256: 0d9cbd96bf00d27b90042351175192d11609cb2f7fc240a0d1839a391f31631f
+rollout_sha256: 02c5c55c904aedb76d9a3dc1845c9825dc49e4c8316ed995390b981427f01ace
+pilot_size: 512
+greedy_batch_size: 32
+max_negative_token_gap: 64
