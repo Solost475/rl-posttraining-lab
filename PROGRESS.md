@@ -30,7 +30,7 @@
 
 ## 当前任务与阶段
 
-**2026-12-24　E9 已验收，E10 三组训练数据核验通过**　3,273 道训练题中 1,032 题贪心失败，686 题追加采样命中，517 题符合偏好三元组要求。已按先导、扩展顺序冻结索引和正例指纹。E10 的 GPU 训练与验证结果待验收。[E9 清单](reports/notes/e9_recovery_full.yaml) · [路线 B 计划](PROJECT_PLAN.md#路线-b从多次采样到单次答对)
+**2026-12-24　E10 三组训练及贪心评测已验收**　贪心负例 DPO 比采样负例 DPO 多答对 5 题（349 比 344，p=0.653）。潜能题多答对 19 题，原对题少保留 18 题。先复核采样覆盖率和种子敏感性，再判断自蒸馏的必要性。[E10 记录](reports/notes/e10_recovery.yaml) · [路线 B 计划](PROJECT_PLAN.md#路线-b从多次采样到单次答对)
 
 **2026-12-18　E8 正式实验验收通过**　单卡 verl + vLLM GRPO 从共同 Initial 完成 925 轮，29,600 条训练回答、1,850 次 AdamW 调用。同次运行的 GSM8K Val-500 贪心 **62.8% → 68.8%**，76 题转对、46 题转错，双侧精确 McNemar p=0.00838。[正式记录](reports/notes/e8_verl_grpo_full.yaml) · [私有 Forge](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/39uvtqt4)
 
@@ -1051,3 +1051,9 @@ GPU 检查实际使用：
 - **实现**　[数据读取](src/algos/recovery_dataset.py)逐分片核对来源、训练集覆盖、选择索引、模板和长度，复用现有 SFT、DPO 训练循环与 HF 贪心评测。三组从同一 GRPO-925 重新载入，DPO 在更新前用该权重预计算参考概率。按 [E10 配置](configs/recovery_training_gsm8k_seed42.yaml)统一 seed 42、1 epoch、每步 8 题、学习率 5e-7，DPO β=0.1。评测登记放在 `reports/recovery/`，与 E6 分开。
 - **检查**　[入口](scripts/train_recovery.py) `--dry-run --no-track` 实读同一批 517 题，逐题正例索引、顺序、编码哈希 `98525594253acd41c021fdb94803ada8ddd30d6309e4595cd974f97a0fe1ef65` 一致。两种 DPO 训练参数除名称外相同。[合成端到端测试](tests/test_recovery_pool.py)覆盖分片合并、三组优化和导出、两种负例、首步 DPO 损失及指纹篡改拒绝。Ruff、格式通过，491 项 CPU 测试通过，5 项可选 GPU 测试跳过。
 - **执行与验收**　任务目录 `outputs/e10/e10-292a7ad844/`。依次执行 `rsft`、`sampled`、`greedy`，可用 `--arm` 指定单组。验收每组 65 次优化、完整末轮权重、500 份贪心回答及私有 Forge 记录。对齐原始 GRPO `h4q6xteu` 及采样 `v3iwjzhk`，报告各组转化、退化与主比较 D 对 C。E11 根据结果决定。
+
+### 2026-12-24　E10 训练与 HF Val-500 验收
+
+- **核查**　队列正常退出。三组同一 GRPO-925 及 517 题，训练顺序及正例编码一致，均 65 步，所有指标有限，所有步骤触发梯度裁剪。两组 DPO 的 517 对参考概率各自来自起始权重，首步损失 ln(2)、奖励间距为零。3 份 checkpoint 的权重文件哈希各异。私有 Forge 的 6 个运行均 finished，195 行训练损失、验证成本与评测指纹核对通过。`9b19b57` 的 CI 通过。
+- **效果**　逐条重判 A/B/C/D 共 2,000 个回答，核对题号与协议。A 原 GRPO 347/500，B 正例微调 341，C 采样负例 344，D 贪心负例 349。主比较 D 对 C 为 42↑ / 37↓（p=0.653）。D 对 A 为 38↑ / 36↓（p=0.908）。[记录及来源](reports/notes/e10_recovery.yaml) · [分组与训练动态](reports/notes/learning_notes.md#e10对比同一模型的两种负例选择)
+- **决定**　D 的纠错收益伴随更多原对转错。当前总体差异小，暂缓 E11，优先按 E12 复核 B/C/D 的 500×8 覆盖率与 C/D 的 seed 43、44 训练顺序敏感性。沿用已冻结的三元组与评测种子 42，比较 103、347 和 50 题三个固定分组。

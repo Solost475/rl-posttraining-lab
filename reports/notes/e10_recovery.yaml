@@ -1,0 +1,327 @@
+stage: E10
+date: '2026-12-24'
+analysis_author: assistant
+status: verified
+seed: 42
+config:
+  path: configs/recovery_training_gsm8k_seed42.yaml
+  sha256: 0b6be0f56164537e5c2142917f3b905f6c7bf3bb42cbc9a8da244225c647340d
+e9_manifest:
+  path: reports/notes/e9_recovery_full.yaml
+  sha256: c00acddc5ea40114937436c319e67c9c0b1058a3696b00f9aba76e99c71082ad
+baseline:
+  path: reports/runs/h4q6xteu.yaml
+  sha256: 5bac332ff1f306c3cad51f67663443625fefb95f29f4bd97427976e1e1bccb98
+potential_source:
+  path: reports/sampling_runs/v3iwjzhk.yaml
+  sha256: dab269b46aa3ce200b6500bc35fd7b31676f5a8bb54dad9ccccf8684d055ba69
+difficulty_source:
+  path: outputs/evaluation/gsm8k-sampling-eb0dq0w0/difficulty_groups.json
+  sha256: b3606404a69a18b8c946753d85f27696310aeb9c3616d17d69ffd61a0ea42818
+evaluation:
+  A:
+    correct: 347
+    accuracy: 0.694
+    potential_correct: 0
+    previously_correct_retained: 347
+    previously_unsolved_correct: 0
+    by_difficulty:
+      easy: 118
+      medium: 128
+      hard: 101
+    outcomes:
+      correct: 347
+      incorrect: 145
+      format_failure: 0
+      parse_failure: 0
+      truncated: 8
+    tokens: 143936
+    seconds: 2020.4834089489996
+    allocated_gib: 1.6325268745422363
+    reserved_gib: 1.662109375
+    mean_length: 287.872
+    p95_length: 453.0
+  B:
+    correct: 341
+    accuracy: 0.682
+    potential_correct: 11
+    previously_correct_retained: 327
+    previously_unsolved_correct: 3
+    by_difficulty:
+      easy: 119
+      medium: 127
+      hard: 95
+    outcomes:
+      correct: 341
+      incorrect: 145
+      format_failure: 0
+      parse_failure: 0
+      truncated: 14
+    tokens: 145069
+    seconds: 1954.2847638310632
+    allocated_gib: 1.6325268745422363
+    reserved_gib: 1.6640625
+    registry:
+      path: reports/recovery/runs/zqyeby9r.yaml
+      sha256: 35dabc63bc12893a22d224ae24b2cb35dc14054a276f70d0710771d25891549b
+    run_id: zqyeby9r
+    validation_loss: 0.7693976966223466
+    mean_length: 290.138
+    p95_length: 468.2999999999997
+  C:
+    correct: 344
+    accuracy: 0.688
+    potential_correct: 14
+    previously_correct_retained: 329
+    previously_unsolved_correct: 1
+    by_difficulty:
+      easy: 116
+      medium: 131
+      hard: 97
+    outcomes:
+      correct: 344
+      incorrect: 146
+      format_failure: 0
+      parse_failure: 0
+      truncated: 10
+    tokens: 143843
+    seconds: 1989.9054451909615
+    allocated_gib: 1.6325268745422363
+    reserved_gib: 1.6640625
+    registry:
+      path: reports/recovery/runs/2i4zzhl0.yaml
+      sha256: 76d4cbf4c50461c2a126a8ecd2c0098d787220c65d1faa538cf6cdf8ec81065b
+    run_id: 2i4zzhl0
+    validation_loss: 0.7700724342009461
+    mean_length: 287.686
+    p95_length: 429.04999999999995
+  D:
+    correct: 349
+    accuracy: 0.698
+    potential_correct: 33
+    previously_correct_retained: 311
+    previously_unsolved_correct: 5
+    by_difficulty:
+      easy: 120
+      medium: 129
+      hard: 100
+    outcomes:
+      correct: 349
+      incorrect: 136
+      format_failure: 0
+      parse_failure: 1
+      truncated: 14
+    tokens: 144163
+    seconds: 1965.4106824140763
+    allocated_gib: 1.6325268745422363
+    reserved_gib: 1.6640625
+    registry:
+      path: reports/recovery/runs/ph7qj68o.yaml
+      sha256: 0760cf3b9a3dd8b1ffec233fc61f38306de9b131aaade225513a3abb77de413d
+    run_id: ph7qj68o
+    validation_loss: 0.7460024657496159
+    mean_length: 288.326
+    p95_length: 464.0
+training:
+  B:
+    algorithm: GRPO-RSFT
+    forge_run_id: 4j82a54v
+    optimizer_steps: 65
+    gradient_clipped_steps: 65
+    input_tokens_forward: 219229
+    supervised_tokens_forward: 163365
+    completed_compute_seconds: 64.55974306107964
+    elapsed_seconds: 79.2876117110718
+    nonfinite_loss_events: 0
+    nonfinite_gradient_events: 0
+    peak_memory_allocated_bytes: 10022633472
+    peak_memory_reserved_bytes: 10917773312
+    steps_with_positive_lr: 64
+    sources:
+      training.json:
+        path: outputs/e10/e10-292a7ad844/rsft/grpo_rsft-train-f38bgcxl/training.json
+        sha256: 068ca73f403683958d75e24abe1edc168393b64727f0aa8f992485c731ed2e10
+      preparation.json:
+        path: outputs/e10/e10-292a7ad844/rsft/grpo_rsft-train-f38bgcxl/preparation.json
+        sha256: b989cbcb789f2eada0761f557ee19d470eb1bf0763b9045d13e593518d1a8f46
+      examples.jsonl:
+        path: outputs/e10/e10-292a7ad844/rsft/grpo_rsft-train-f38bgcxl/examples.jsonl
+        sha256: 6171e2f67eae2429e4aa628e129ba79d0bafebd6c36dc3e822a7fb046d3c6b03
+      metrics.jsonl:
+        path: outputs/e10/e10-292a7ad844/rsft/grpo_rsft-train-f38bgcxl/metrics.jsonl
+        sha256: d5431457f5b8e046595197081fd5114e53ba87cc3a5e46563b90dd421d6ac974
+      evaluation_receipt.json:
+        path: outputs/e10/e10-292a7ad844/rsft/grpo_rsft-train-f38bgcxl/evaluation_receipt.json
+        sha256: 8c4c05a23333f2c482a0ddeefcf1a5f148c2ed5b463e6c056bd28f0229b98df7
+      checkpoints/step-000065/checkpoint.json:
+        path: outputs/e10/e10-292a7ad844/rsft/grpo_rsft-train-f38bgcxl/checkpoints/step-000065/checkpoint.json
+        sha256: 2a4a7739fcf51a33832604510c12fb7af8ca83d5b95b6b0e16d446c978eb661c
+    weights:
+      path: outputs/e10/e10-292a7ad844/rsft/grpo_rsft-train-f38bgcxl/checkpoints/step-000065/model.safetensors
+      sha256: 06fae9fc73393368f9f4e1240024fc8ba82c41d15b224f211e7c4e8ba5ae06ab
+    mean_loss_per_13_steps:
+    - 0.24256444488401854
+    - 0.2356402441826658
+    - 0.22824659340469494
+    - 0.2506468459179538
+    - 0.24518023629948124
+  C:
+    algorithm: GRPO-DPO-Sampled
+    forge_run_id: ardcdifw
+    optimizer_steps: 65
+    gradient_clipped_steps: 65
+    input_tokens_forward: 878242
+    supervised_tokens_forward: 327393
+    completed_compute_seconds: 121.49048088572454
+    elapsed_seconds: 167.39197467593476
+    nonfinite_loss_events: 0
+    nonfinite_gradient_events: 0
+    peak_memory_allocated_bytes: 11039279616
+    peak_memory_reserved_bytes: 11528044544
+    steps_with_positive_lr: 65
+    sources:
+      training.json:
+        path: outputs/e10/e10-292a7ad844/sampled/dpo-train-4lz6f4rf/training.json
+        sha256: 6e93d5369319e30a1dac09121bc9816667666c488b9c345763e9165e095ae575
+      preparation.json:
+        path: outputs/e10/e10-292a7ad844/sampled/dpo-train-4lz6f4rf/preparation.json
+        sha256: 10fdc1e90e58ceaeb2ea69aaad251e68b84dd8913d258829bfa29435c0be10fc
+      pairs.jsonl:
+        path: outputs/e10/e10-292a7ad844/sampled/dpo-train-4lz6f4rf/pairs.jsonl
+        sha256: 97d4444cf516106b74ab091e5281bb313efc40cd6e0b8bb9c1ded04d12e1ae45
+      metrics.jsonl:
+        path: outputs/e10/e10-292a7ad844/sampled/dpo-train-4lz6f4rf/metrics.jsonl
+        sha256: 971a561efb4e9623425867e727bd513c513d1c535bb88cc78b9e8f7996a3ddaf
+      evaluation_receipt.json:
+        path: outputs/e10/e10-292a7ad844/sampled/dpo-train-4lz6f4rf/evaluation_receipt.json
+        sha256: e4c664a730efa8ee03a1f968e4999ac397cd160419ce96238993ceda70a969b7
+      checkpoints/step-000065/checkpoint.json:
+        path: outputs/e10/e10-292a7ad844/sampled/dpo-train-4lz6f4rf/checkpoints/step-000065/checkpoint.json
+        sha256: 803e85ec33eba51667931a836d17567533a45dc762775cfa9dc2dddbc9c9cf00
+    weights:
+      path: outputs/e10/e10-292a7ad844/sampled/dpo-train-4lz6f4rf/checkpoints/step-000065/model.safetensors
+      sha256: 30514d92a3557526de544cd0a0e83ca0a2e191f2c08d18a6b2cb9370838af789
+    mean_loss_per_13_steps:
+    - 0.6892866188516984
+    - 0.6966244893578383
+    - 0.691047900571273
+    - 0.6900532417572461
+    - 0.6940355502642118
+    mean_reward_margin_per_13_steps:
+    - 0.00871445080310178
+    - -0.00572315354544956
+    - 0.005550032053948739
+    - 0.007342784361054118
+    - -0.0007135038371556082
+  D:
+    algorithm: GRPO-DPO-Greedy
+    forge_run_id: jixj0a3u
+    optimizer_steps: 65
+    gradient_clipped_steps: 65
+    input_tokens_forward: 874206
+    supervised_tokens_forward: 325375
+    completed_compute_seconds: 117.74901267990936
+    elapsed_seconds: 162.6995074499864
+    nonfinite_loss_events: 0
+    nonfinite_gradient_events: 0
+    peak_memory_allocated_bytes: 11039279616
+    peak_memory_reserved_bytes: 11511267328
+    steps_with_positive_lr: 65
+    sources:
+      training.json:
+        path: outputs/e10/e10-292a7ad844/greedy/dpo-train-0a26reh0/training.json
+        sha256: 7965d5f4e743c0f08af5668d1ae85810566f6aa00bdf5afd010d6ef7ba005fa6
+      preparation.json:
+        path: outputs/e10/e10-292a7ad844/greedy/dpo-train-0a26reh0/preparation.json
+        sha256: 20f30584c18088656839537341550491ef07be85814f8e520e4a8b43106e14f9
+      pairs.jsonl:
+        path: outputs/e10/e10-292a7ad844/greedy/dpo-train-0a26reh0/pairs.jsonl
+        sha256: 98c40a91483879156f10c0d3e6c390f44a00bb46e5bbcc4f3aede59746bfa61e
+      metrics.jsonl:
+        path: outputs/e10/e10-292a7ad844/greedy/dpo-train-0a26reh0/metrics.jsonl
+        sha256: 557dfe4684e3cc2d1ed9141ed74fa4418dddfe64d729c0df7b136dc094167c6c
+      evaluation_receipt.json:
+        path: outputs/e10/e10-292a7ad844/greedy/dpo-train-0a26reh0/evaluation_receipt.json
+        sha256: db30b6a7e1fbaf13be8621da409841a0c6bcaf64c01e5a45da5c2bcf9b5c3bd6
+      checkpoints/step-000065/checkpoint.json:
+        path: outputs/e10/e10-292a7ad844/greedy/dpo-train-0a26reh0/checkpoints/step-000065/checkpoint.json
+        sha256: 4a2a5b8d053f6ffca578a3911cf9f9edabf3b1689ce1f8453c88a0d187b096c7
+    weights:
+      path: outputs/e10/e10-292a7ad844/greedy/dpo-train-0a26reh0/checkpoints/step-000065/model.safetensors
+      sha256: 9d3131a52e34d6d3331fff4339a6fb58bb6f61e389267af055e2d2d649ee3e81
+    mean_loss_per_13_steps:
+    - 0.6731843386705105
+    - 0.5873561369685026
+    - 0.4824841929456362
+    - 0.43030529311643195
+    - 0.41889732566017374
+    mean_reward_margin_per_13_steps:
+    - 0.04170288134796115
+    - 0.23017536049995285
+    - 0.49815461240135706
+    - 0.6495190804394392
+    - 0.6919545427537881
+paired:
+  B_vs_A:
+    examples: 500
+    improved: 14
+    regressed: 20
+    unchanged: 466
+    delta_pp: -1.2
+    mcnemar_p: 0.3915283051319432
+  C_vs_A:
+    examples: 500
+    improved: 15
+    regressed: 18
+    unchanged: 467
+    delta_pp: -0.6
+    mcnemar_p: 0.7283324808813638
+  D_vs_A:
+    examples: 500
+    improved: 38
+    regressed: 36
+    unchanged: 426
+    delta_pp: 0.4
+    mcnemar_p: 0.9075606176125296
+  D_vs_C:
+    examples: 500
+    improved: 42
+    regressed: 37
+    unchanged: 421
+    delta_pp: 1.0
+    mcnemar_p: 0.6529643755164523
+D_vs_C_by_baseline:
+  potential:
+    n: 103
+    only_D: 28
+    only_C: 9
+    both_correct: 5
+    both_wrong: 61
+    unadjusted_mcnemar_p: 0.002563207992352567
+  retention:
+    n: 347
+    only_D: 9
+    only_C: 27
+    both_correct: 302
+    both_wrong: 9
+    unadjusted_mcnemar_p: 0.0039331730222329315
+  zero_of_eight:
+    n: 50
+    only_D: 5
+    only_C: 1
+    both_correct: 0
+    both_wrong: 44
+    unadjusted_mcnemar_p: 0.21875000000000017
+observations:
+- 3 个训练组共享 GRPO-925 起点、517 个正例及训练顺序。B、C、D 分别为正例微调、采样错解 DPO 和贪心错解 DPO。各组 65 次 AdamW 调用，B 首步学习率为零，C 和 D 的参考概率由同一起点预计算。三组各有 65 步触发梯度裁剪。
+- 主比较 D 对 C 在 Val-500 上 42 题转对、37 题转错，净增 5 题（+1.0 pp，双侧精确 McNemar p=0.653）。D 比起点 A 多答对 2 题（p=0.908）。
+- 103 道潜能题中 D 比 C 多答对 19 题，347 道原对题中少答对 18 题，其余 50 题中多答对 4 题。分层按既有 A 的输出冻结。
+- 6 个私有 Forge 运行均 finished，三组 195 行训练损失和步号、评测摘要与逐题文件哈希、回答和成本一致。三个末轮 checkpoint 的权重哈希各异。
+limitations:
+- 训练种子 42，分组比较为探索性诊断，未作多重比较校正。单次贪心翻转不能判定长期能力变化。
+- 冻结题目均来自 E9 条件筛选。负例长度绝对差至多 64 个生成 token。正例微调和 DPO 的损失及预热实现不同。
+hypotheses_pending_verification:
+- 贪心负例可能同时增加潜能题修正和原对题退化。需要检验训练种子和多次采样覆盖率。
+next_actions:
+- E12 优先复核 B/C/D 的采样表现与 C/D 的训练顺序敏感性，依据稳定性再决定是否投入 E11。
+owner_causal_conclusions: []

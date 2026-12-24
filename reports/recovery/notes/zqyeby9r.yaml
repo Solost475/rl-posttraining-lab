@@ -1,0 +1,14 @@
+stage: E10
+algorithm: GRPO-RSFT
+objective: E10 在同一 HF Val-500 上复核冻结 GRPO-925 二次训练后的单次贪心表现。
+observations:
+- B 组答对 341/500，潜能题答对 11/103，原对题保留 327/347。
+- 主比较 D 对 C 在 Val-500 上 42 题转对、37 题转错，净增 5 题（+1.0 pp，双侧精确 McNemar p=0.653）。D 比起点 A 多答对 2 题（p=0.908）。
+hypotheses_pending_verification:
+- 贪心负例可能同时增加潜能题修正和原对题退化。需要检验训练种子和多次采样覆盖率。
+limitations:
+- 训练种子 42，分组比较为探索性诊断，未作多重比较校正。单次贪心翻转不能判定长期能力变化。
+- 冻结题目均来自 E9 条件筛选。负例长度绝对差至多 64 个生成 token。正例微调和 DPO 的损失及预热实现不同。
+next_actions:
+- E12 优先复核 B/C/D 的采样表现与 C/D 的训练顺序敏感性，依据稳定性再决定是否投入 E11。
+owner_causal_conclusions: []
