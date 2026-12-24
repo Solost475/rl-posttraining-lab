@@ -1,0 +1,239 @@
+stage: E12
+part: sampling
+date: '2026-12-24'
+status: verified
+analysis_author: assistant
+parent_results:
+  path: reports/notes/e10_recovery.yaml
+  sha256: 5520d911b77a094af07a5d9ae8c596179857ca2dde2117b10d34844b1865c1c9
+evaluation_parameters:
+  seed: 42
+  max_new_tokens: 512
+  prompt_template: '{question}
+
+    Reason step by step and put your final numerical answer in \boxed{}.'
+  absolute_tolerance: 1/1000000
+  do_sample: true
+  num_samples: 8
+  batch_size: 8
+  temperature: 1.0
+  top_p: 1.0
+  top_k: 0
+  k_values:
+  - 1
+  - 2
+  - 4
+  - 8
+protocol_sha256: 4da38aa6668e4be1ad8b33f0384c03f72fd0a8c69516463aeff529be625ff670
+arms:
+  A:
+    registry:
+      path: reports/sampling_runs/v3iwjzhk.yaml
+      sha256: dab269b46aa3ce200b6500bc35fd7b31676f5a8bb54dad9ccccf8684d055ba69
+    run_id: v3iwjzhk
+    pass_at_k:
+      '1': 0.611
+      '2': 0.7356428571428572
+      '4': 0.8230285714285714
+      '8': 0.882
+    groups:
+      all_correct: 134
+      all_wrong: 59
+      mixed: 307
+    correct: 2444
+    outcomes:
+      correct: 2444
+      incorrect: 1327
+      format_failure: 5
+      parse_failure: 14
+      truncated: 210
+    by_difficulty:
+      easy:
+        questions: 122
+        covered: 122
+        correct: 929
+        pass1: 0.951844262295082
+      medium:
+        questions: 157
+        covered: 155
+        correct: 971
+        pass1: 0.7730891719745223
+      hard:
+        questions: 221
+        covered: 164
+        correct: 544
+        pass1: 0.3076923076923077
+    tokens: 1184002
+    seconds: 613.9773151320114
+    peak_gib:
+    - 1.6957
+    - 3.8848
+  B:
+    registry:
+      path: reports/recovery/sampling_runs/wpq2q61m.yaml
+      sha256: acfa6e116275478f53423204f384b10774601040d7d4b274f532394c9c08a289
+    run_id: wpq2q61m
+    pass_at_k:
+      '1': 0.608
+      '2': 0.738
+      '4': 0.8273714285714286
+      '8': 0.888
+    groups:
+      all_correct: 127
+      all_wrong: 56
+      mixed: 317
+    correct: 2432
+    outcomes:
+      correct: 2432
+      incorrect: 1359
+      format_failure: 4
+      parse_failure: 13
+      truncated: 192
+    by_difficulty:
+      easy:
+        questions: 122
+        covered: 121
+        correct: 910
+        pass1: 0.9323770491803278
+      medium:
+        questions: 157
+        covered: 155
+        correct: 956
+        pass1: 0.7611464968152867
+      hard:
+        questions: 221
+        covered: 168
+        correct: 566
+        pass1: 0.3201357466063348
+    tokens: 1186298
+    seconds: 588.8618383890716
+    peak_gib:
+    - 1.6872
+    - 1.8711
+  C:
+    registry:
+      path: reports/recovery/sampling_runs/47rbyz1x.yaml
+      sha256: 9d03a2c7ace4525885ca0794b8e7f8d986d9fa5f911c3100a5bf1d987101b319
+    run_id: 47rbyz1x
+    pass_at_k:
+      '1': 0.613
+      '2': 0.7355714285714285
+      '4': 0.8258
+      '8': 0.884
+    groups:
+      all_correct: 144
+      all_wrong: 58
+      mixed: 298
+    correct: 2452
+    outcomes:
+      correct: 2452
+      incorrect: 1332
+      format_failure: 0
+      parse_failure: 15
+      truncated: 201
+    by_difficulty:
+      easy:
+        questions: 122
+        covered: 122
+        correct: 922
+        pass1: 0.944672131147541
+      medium:
+        questions: 157
+        covered: 157
+        correct: 972
+        pass1: 0.7738853503184714
+      hard:
+        questions: 221
+        covered: 163
+        correct: 558
+        pass1: 0.3156108597285068
+    tokens: 1185420
+    seconds: 608.4389636130072
+    peak_gib:
+    - 1.6872
+    - 1.8711
+  D:
+    registry:
+      path: reports/recovery/sampling_runs/pnp65b1x.yaml
+      sha256: 1eaa404af85519ed2004448546049ad527945959f8286f2ab5e5d56ad4bb5faa
+    run_id: pnp65b1x
+    pass_at_k:
+      '1': 0.5425
+      '2': 0.6902142857142858
+      '4': 0.8054571428571429
+      '8': 0.88
+    groups:
+      all_correct: 84
+      all_wrong: 60
+      mixed: 356
+    correct: 2170
+    outcomes:
+      correct: 2170
+      incorrect: 1446
+      format_failure: 45
+      parse_failure: 34
+      truncated: 305
+    by_difficulty:
+      easy:
+        questions: 122
+        covered: 122
+        correct: 874
+        pass1: 0.8954918032786885
+      medium:
+        questions: 157
+        covered: 157
+        correct: 847
+        pass1: 0.6743630573248408
+      hard:
+        questions: 221
+        covered: 161
+        correct: 449
+        pass1: 0.25395927601809953
+    tokens: 1236824
+    seconds: 610.723682462005
+    peak_gib:
+    - 1.6872
+    - 1.8711
+paired:
+  B_vs_A:
+    pass1_delta_pp: -0.3
+    pass1_pp_se_by_question: 0.7712065346183706
+    pass8_delta_pp: 0.6
+    pass8_improved: 22
+    pass8_regressed: 19
+    pass8_p: 0.7552286575046254
+  C_vs_A:
+    pass1_delta_pp: 0.2
+    pass1_pp_se_by_question: 0.7431517672038439
+    pass8_delta_pp: 0.2
+    pass8_improved: 22
+    pass8_regressed: 21
+    pass8_p: 1.0
+  D_vs_A:
+    pass1_delta_pp: -6.8500000000000005
+    pass1_pp_se_by_question: 0.8246302383857386
+    pass8_delta_pp: -0.2
+    pass8_improved: 22
+    pass8_regressed: 23
+    pass8_p: 1.0
+  D_vs_C:
+    pass1_delta_pp: -7.049999999999999
+    pass1_pp_se_by_question: 0.857797547948543
+    pass8_delta_pp: -0.4
+    pass8_improved: 21
+    pass8_regressed: 23
+    pass8_p: 0.8803958212806708
+new_answers: 12000
+new_tokens: 3608542
+new_seconds: 1808.0244844640838
+observations:
+- 复用 A 的历史 500×8，逐题验证 B、C、D 来自对应 E10 末轮权重。四组题号、指纹与解码参数一致，已重算 16,000 条判分以及各阶 Pass@k。
+- 对比采样负例 C，贪心负例 D 的温度采样 Pass@1 低 7.05 个百分点；Pass@8 为 440 对 442，21 题转对、23 题转错。D 的全对题从 C 的 144 题减至 84 题。
+- 三次新增采样的私有 Forge 记录均 finished，各 500 行。总 token、覆盖率与本地摘要哈希已核对。
+limitations:
+- 训练及评测种子均为 42；单题内的 8 次采样按题聚合。Pass@1 标准误基于 500 个配对题目的样本标准差除以根号 500。
+hypotheses_pending_verification:
+- 贪心负例对概率分布的影响是否跨训练种子稳定，需进一步检查。
+next_actions:
+- 固定 517 个正例及两组负例，复核 43、44 两个训练顺序的贪心结果。
+owner_causal_conclusions: []

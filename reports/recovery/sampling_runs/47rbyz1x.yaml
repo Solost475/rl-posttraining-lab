@@ -1,0 +1,117 @@
+schema_version: 1
+id: 47rbyz1x
+name: E10-GRPO-DPO-Sampled-eval-gsm8k-val500-n8-ts42-es42
+stage: E10
+algorithm: GRPO-DPO-Sampled
+job_type: eval
+evaluation_scope: validation_sampling
+provisional: false
+training_seed: 42
+evaluation_seed: 42
+source:
+  summary: outputs/e12/e12-245373acd2/sampling/C/gsm8k-sampling-zpsxfmc6/validation_sampling-20261224T093906.975837Z.json
+  groups: outputs/e12/e12-245373acd2/sampling/C/gsm8k-sampling-zpsxfmc6/groups.jsonl
+  difficulty_groups: outputs/e12/e12-245373acd2/sampling/C/gsm8k-sampling-zpsxfmc6/difficulty_groups.json
+  summary_sha256: 97fa4dcb93aea2d77ec912c5187fb4c43bde3ca5a0257e45a332355cce9849cc
+  groups_sha256: 6a81f5463ba718c0d8e8408103127ef49515754baa4a59d0b82368963b0a33df
+  difficulty_groups_sha256: 64227cbda9006537c4aae811518fb6587567965c4eafa9d93beb229a51476cb4
+model:
+  id: Qwen/Qwen2.5-0.5B-Instruct
+  revision: 803e85ec33eba51667931a836d17567533a45dc762775cfa9dc2dddbc9c9cf00
+evaluation_parameters:
+  seed: 42
+  max_new_tokens: 512
+  prompt_template: '{question}
+
+    Reason step by step and put your final numerical answer in \boxed{}.'
+  absolute_tolerance: 1/1000000
+  do_sample: true
+  num_samples: 8
+  batch_size: 8
+  temperature: 1.0
+  top_p: 1.0
+  top_k: 0
+  k_values:
+  - 1
+  - 2
+  - 4
+  - 8
+sampling_metrics:
+  examples: 500
+  num_samples_per_example: 8
+  total_generations: 4000
+  mean_sample_accuracy: 0.613
+  pass_at_k:
+    '1': 0.613
+    '2': 0.7355714285714285
+    '4': 0.8258
+    '8': 0.884
+  group_counts:
+    all_correct: 144
+    all_wrong: 58
+    mixed: 298
+  group_fractions:
+    all_correct: 0.288
+    all_wrong: 0.116
+    mixed: 0.596
+  effective_group_count: 298
+  effective_group_fraction: 0.596
+  zero_variance_group_count: 202
+  zero_variance_group_fraction: 0.404
+  positive_coverage_count: 442
+  positive_coverage_fraction: 0.884
+  difficulty_counts:
+    easy: 259
+    medium: 103
+    hard: 138
+  difficulty_fractions:
+    easy: 0.518
+    medium: 0.206
+    hard: 0.276
+  mean_group_reward_std: 0.24977541325937294
+  correct_count_histogram:
+  - correct_count: 0
+    examples: 58
+    fraction: 0.116
+  - correct_count: 1
+    examples: 32
+    fraction: 0.064
+  - correct_count: 2
+    examples: 48
+    fraction: 0.096
+  - correct_count: 3
+    examples: 33
+    fraction: 0.066
+  - correct_count: 4
+    examples: 32
+    fraction: 0.064
+  - correct_count: 5
+    examples: 38
+    fraction: 0.076
+  - correct_count: 6
+    examples: 50
+    fraction: 0.1
+  - correct_count: 7
+    examples: 65
+    fraction: 0.13
+  - correct_count: 8
+    examples: 144
+    fraction: 0.288
+  outcome_counts:
+    correct: 2452
+    incorrect: 1332
+    format_failure: 0
+    parse_failure: 15
+    truncated: 201
+  outcome_fractions:
+    correct: 0.613
+    incorrect: 0.333
+    format_failure: 0.0
+    parse_failure: 0.00375
+    truncated: 0.05025
+cost:
+  generated_tokens_total: 1185420
+  generation_seconds_total: 586.7425814706369
+  elapsed_seconds: 608.4389636130072
+forge_url: https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/47rbyz1x
+notes: ../notes/47rbyz1x.yaml

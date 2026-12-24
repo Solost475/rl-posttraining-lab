@@ -1,0 +1,10 @@
+stage: E10
+algorithm: GRPO-DPO-Sampled
+objective: E12 回读 E10 末轮策略的多次采样覆盖率，与原始 GRPO 对照。
+observations:
+- C 组共 4,000 个回答，Pass@1=61.30%，Pass@8=88.40%，截断 201 条。
+hypotheses_pending_verification: []
+limitations:
+- 训练及评测种子均为 42；单题内的 8 次采样按题聚合。Pass@1 标准误基于 500 个配对题目的样本标准差除以根号 500。
+next_actions: []
+owner_causal_conclusions: []
