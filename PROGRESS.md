@@ -30,7 +30,7 @@
 
 ## 当前任务与阶段
 
-**2026-12-24　E9 先导验收通过**　512 题中，164 题贪心失败，115 题追加采样命中，80 题符合偏好三元组要求。继续采集剩余 2,761 题，合并验收后冻结 E10 同题对照。[先导记录](reports/notes/e9_recovery_pilot.yaml) · [路线 B 计划](PROJECT_PLAN.md#路线-b从多次采样到单次答对)
+**2026-12-24　E9 全量采样验收通过**　3,273 道训练题中 1,032 题贪心失败，686 题追加采样命中，517 题符合偏好三元组要求。已按先导、扩展顺序冻结索引和正例指纹。[E9 清单](reports/notes/e9_recovery_full.yaml) · [路线 B 计划](PROJECT_PLAN.md#路线-b从多次采样到单次答对)
 
 **2026-12-18　E8 正式实验验收通过**　单卡 verl + vLLM GRPO 从共同 Initial 完成 925 轮，29,600 条训练回答、1,850 次 AdamW 调用。同次运行的 GSM8K Val-500 贪心 **62.8% → 68.8%**，76 题转对、46 题转错，双侧精确 McNemar p=0.00838。[正式记录](reports/notes/e8_verl_grpo_full.yaml) · [私有 Forge](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/39uvtqt4)
 
@@ -1039,3 +1039,9 @@ GPU 检查实际使用：
 - **实测**　[先导](reports/notes/e9_recovery_pilot.yaml) 退出码 0。贪心 348/512 题答对，164 道错题各追加 8 条。115 题采样命中，80 题入选（15.625%）。共 1,824 条回答、610,202 个生成 token、365.1 秒，峰值显存 1.68 / 2.45 GiB。排除成本见[学习笔记](reports/notes/learning_notes.md#e9从多次采样到单次答对)。
 - **核验**　题号、模型、原始文件指纹、逐条判分、长度及筛选索引均匹配。240 条入选回答的完整编码最长 618 token。私有 [Forge](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/qzxtj0jo) 已完成，37 批累计生成量和成本逐行一致，摘要 SHA-256 匹配。采样入口提交 `f2c987f` 的 CI 通过。
 - **扩样**　按先导比例估算全量约 511 组。保持筛选条件，复用首批产物，用 `--part remainder` 采集另 2,761 题。题序和选样种子均为 42，扩展分片生成种子为 554。已复核三个分片无重叠，扩展题序紧凑 JSON 数组 SHA-256 为 `338a563e91ad903fab040fc9b1a373488798af85f817e5c6b762274f3988274f`。任务目录 `outputs/e9/e9rest-1bc533b927/`。下一次核验两片的完整性、成本和同题编码，随后冻结 E10 清单。
+
+### 2026-12-24　E9 全量采样与三元组冻结
+
+- **扩展**　退出码 0，2,761 题中 868 题追加采样，571 题命中，437 题入选。9,705 条回答、3,193,247 token、1,892.9 秒。私有 [Forge](https://forge.coreweave.com/wandb/solost475-harbin-institute-of-technology/rl-posttraining-lab/runs/15vkwbmh) 为 finished，196 批的逐批累计成本和摘要 SHA-256 匹配。
+- **复核**　两片共 11,529 条回答逐条判分、复核题号及筛选。合计 3,803,449 token、2,258.0 秒。517 组三元组的 1,551 条回答均可编码，最长 665 token。固定 [E9 清单](reports/notes/e9_recovery_full.yaml) 中两个分片的摘要、题号及样本索引和正例文本哈希，成本及排除分解见[学习笔记](reports/notes/learning_notes.md#e9从多次采样到单次答对)。
+- **下一步**　E10 让 B、C、D 独立加载同一 GRPO-925，核对 517 道题、顺序及正例，比较 C、D 的负例选择效果。主指标为 HF Val-500 同题贪心准确率，另查 103 道潜能题及 347 道原对题的表现。

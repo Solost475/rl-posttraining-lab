@@ -1,0 +1,102 @@
+stage: E9
+status: verified
+date: '2026-12-24'
+analysis_author: assistant
+source_checkpoint:
+  path: outputs/grpo/grpo-train-820ehmnd/checkpoints/step-001850/checkpoint.json
+  sha256: 0d9cbd96bf00d27b90042351175192d11609cb2f7fc240a0d1839a391f31631f
+source_training_run_id: i6wum5gg
+source_rollouts:
+  path: outputs/grpo/grpo-train-820ehmnd/rollout_summary.jsonl
+  sha256: 02c5c55c904aedb76d9a3dc1845c9825dc49e4c8316ed995390b981427f01ace
+config:
+  path: configs/recovery_gsm8k_seed42.yaml
+  sha256: 620fbd5bee49a56191e4ed6bd2bd1a94e4703c87ccc7c1bee80d39436e690d3b
+train_sha256: 57dc4bbb90d3fa8ee56302b407c687ec9abefab992e4c77af16272e47420131e
+validation_sha256: 0828636e5fe1c20ad937396f2241ab2cefa23ac1d0be931be0274d5601cddb14
+parts:
+  pilot:
+    run_id: qzxtj0jo
+    summary:
+      path: outputs/e9/e9pilot-fd41a0e138/recovery-pilot-1yl5kvn3/summary.json
+      sha256: f27723a674489af2793738697c9b3e15eac912c5c6860fc66ed06f0d2871dbb0
+    generation_seed: 42
+    questions: 512
+    greedy_errors: 164
+    recoverable: 115
+    triplets: 80
+    generated_tokens: 610202
+    elapsed_seconds: 365.0915909559699
+    peak_allocated_bytes: 1801386496
+    peak_reserved_bytes: 2634022912
+  remainder:
+    run_id: 15vkwbmh
+    summary:
+      path: outputs/e9/e9rest-1bc533b927/recovery-remainder-26sdl3bp/summary.json
+      sha256: 072ef451cefce860c24450c75460155536212cae5c246a20ee194c6629c7286a
+    generation_seed: 554
+    questions: 2761
+    greedy_errors: 868
+    recoverable: 571
+    triplets: 437
+    generated_tokens: 3193247
+    elapsed_seconds: 1892.8931978170294
+    peak_allocated_bytes: 1888709632
+    peak_reserved_bytes: 3152019456
+selection_seed: 42
+max_negative_token_gap: 64
+total_questions: 3273
+included_triplets: 517
+index_sha256: 37b9cfd2a4d5a004e42cf35857f857f9461965e06a8d5222a5a544f309005c06
+chosen_sha256: b7dc8ac92fee0d3277001689b1e95e45c3d8de4cfbf635d1661f9e077840af18
+index_format: SHA-256 of compact UTF-8 JSON, pilot then remainder, rows [id, chosen_index, sampled_rejected_index]. Chosen rows [id, generated_text].
+selection_counts:
+  included: 517
+  no_correct_sample: 346
+  greedy_correct: 2241
+  length_gap: 58
+  same_wrong_answer: 33
+  invalid_greedy: 59
+  no_numeric_negative: 19
+greedy_outcomes:
+  incorrect: 922
+  correct: 2241
+  truncated: 97
+  parse_failure: 13
+sampled_outcomes:
+  incorrect: 5273
+  correct: 1979
+  truncated: 896
+  parse_failure: 97
+  format_failure: 11
+lengths:
+  mean_chosen: 315.00773694390716
+  mean_sampled_negative: 316.30174081237914
+  mean_greedy_negative: 312.3636363636364
+  median_gap: 29
+  max_gap: 64
+  max_encoded_length: 665
+costs:
+  attempted_generations: 11529
+  successful_generations: 11529
+  greedy_tokens: 941201
+  greedy_seconds: 879.8264918886124
+  greedy_correct: 2241
+  sampling_tokens: 2862248
+  sampling_seconds: 1358.8362820460463
+  sampling_correct: 1979
+  discarded_tokens: 3315570
+  selected_tokens: 487879
+  known_generated_tokens_total: 3803449
+  elapsed_seconds: 2257.9847887729993
+  known_generation_seconds_total: 2238.6627739346586
+  greedy_errors: 1032
+  recoverable_questions: 686
+observations:
+- 两片覆盖 GRPO-925 未用的全部 3,273 道训练题。重算 11,529 条回答并回放筛选，1,551 条入选回答的编码均通过。
+- 私有 Forge 两个 run 都已完成，37 + 196 条累计成本及摘要 SHA-256 全部一致。
+limitations:
+- 按最终数值判定正误，未标注每一步的推理质量。8 次温度采样的分母仅为贪心失败的题目。
+hypotheses_pending_verification:
+- 将高频贪心错解用作负例能否提高单次解题正确率，待 E10 受控比较。
+owner_causal_conclusions: []
