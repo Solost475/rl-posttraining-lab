@@ -1,0 +1,10 @@
+stage: E12
+algorithm: GRPO-DPO-Sampled
+objective: E12 追加训练种子 43 的采样负例 DPO 验证留档。
+observations:
+- C 组完成 65 次优化与 500 题验证，答对 342 题。训练 run 为 yg7yyf9m。
+hypotheses_pending_verification: []
+limitations:
+- 同种子 D 组训练完成，验证在 261 题时主动停止。完整主对照使用 seed 42。
+next_actions: []
+owner_causal_conclusions: []

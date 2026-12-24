@@ -6,7 +6,7 @@
 
 ---
 
-## E9–E10　纠正贪心错误能否提升单次表现？
+## 路线 B　纠正贪心错误能否提升单次表现？
 
 从同一 GRPO-925 出发，在该次在线更新未覆盖的 3,273 道训练题中筛出 517 组匹配样本。固定题目、正例和 DPO 训练参数，比较两种错解的训练效果。[E9 数据](reports/notes/e9_recovery_full.yaml) · [E10 记录](reports/notes/e10_recovery.yaml)
 
@@ -17,7 +17,7 @@
 | C · 采样负例 DPO | 344 | 14 | 329 | 1 |
 | D · 贪心负例 DPO | 349 | 33 | 311 | 5 |
 
-D 比 C 在 103 道潜能题上多答对 19 题，同时少保留 18 道原对题。全体验证题上两组净差 5 题（42↑ / 37↓，精确双侧 McNemar p=0.653），总体优势仍需复核。分组仅用于诊断。[分析与成本](reports/notes/learning_notes.md#e10对比同一模型的两种负例选择)
+D 比 C 在 103 道潜能题上多答对 19 题，同时少保留 18 道原对题，其余 50 题多答对 4 题。全体 500 题里改对 42 题、退化 37 题，净增 5 题。温度采样下，D 的 Pass@1 为 54.25%，低于 C 的 61.30%，两组 Pass@8 均在 88% 左右。此次对照中，贪心纠错的收益伴随采样稳定性下降。[定性案例与成本](reports/notes/learning_notes.md#e12多次采样复核)
 
 ## E7　奖励模型能否选出正确答案？
 
@@ -259,10 +259,10 @@ uv run --locked python scripts/train_verl.py --full --no-track  # 925 轮正式�
 
 ## 已知局限与后续可选扩展
 
-- **单随机种子（`seed=42`）**：E0–E8 全部训练均为单种子，未量化跨种子方差；可优先为 `GRPO / PPO / DAPO v2 / DAPO-KL v2 / DPO` 补跑 `seed=43, 44`。
+- **单随机种子（`seed=42`）**：项目的完整对照以单次运行的现象和逐题案例为主，结论限于当前实验设置。
 - **单模型规模（`0.5B` 全参）**：未覆盖更大容量下的 `kl_beta=0` 缩放行为；可选扩展 `Qwen2.5-1.5B-Instruct` LoRA。
 - **批量贪心与跨后端解码差异**：E6 使用 HF `bs=32` / `bs=16` 左填充贪心（64 题实测相对 `bs=1` 均值无偏 `38/64 = 38/64`，单题存在 bf16 GEMM 舍入分叉）；E8 使用独立 `vLLM` 贪心协议（三次运行起点 `Initial` 分别为 `62.4% / 63.8% / 62.8%`），暂未对 E8 末轮 checkpoint 执行 HF 协议 `Val-500` 或 E6 `--final` 盲测。
-- **未跑可选扩展**：E8 末轮 checkpoint 补跑 HF 协议与 E6 `--final`（彻底剥离推理后端差异）、多 seed（`43, 44`）方差估计、仅正/仅负样本梯度消融（H6）、跨容量教师 On-Policy Distillation（OPD）。
+- **可选扩展**：E8 末轮 checkpoint 补测 HF 协议、仅正/仅负样本梯度消融（H6）、跨容量教师 On-Policy Distillation（OPD）。
 - **追加消融、修复复跑与扩展阶段时序说明**：主线 10 组于 2026-12-04 首次 `--final` 解封；`DAPO-KL` 于 2026-12-05 追加训练并经 `--final` 复核（[e6_dapo_kl_final.yaml](reports/notes/e6_dapo_kl_final.yaml)）；`DAPO v2` / `DAPO-KL v2` 于 2026-12-12 完成快照修复重跑、2026-12-17 补齐 `--final` 双盲评测（[e6_dapo_v2_final.yaml](reports/notes/e6_dapo_v2_final.yaml)）；2026-12-18 完成 E7（TRL 奖励模型 + Best-of-N，[e7_reward_reranking.yaml](reports/notes/e7_reward_reranking.yaml)）与 E8（单卡 `verl + vLLM` 32 轮预检与 925 轮正式 GRPO，[e8_verl_grpo_full.yaml](reports/notes/e8_verl_grpo_full.yaml)）。
 
 ---
