@@ -12,7 +12,15 @@ header,footer{padding:0 5vw;height:80px;border-bottom:1px solid var(--line);back
 header strong{letter-spacing:.08em;font:700 16px monospace}
 mark{background:none;color:var(--mint)}
 header i{display:inline-block;width:22px;height:16px;transform:skew(-24deg);background:repeating-linear-gradient(90deg,var(--mint) 0 5px,transparent 5px 8px);margin-right:12px}
-nav{margin:auto;gap:.2em}
+nav{margin:auto;gap:.1em;overflow:auto;white-space:nowrap}
+nav button{padding:.5em .55em}
+header{padding:0 2%;gap:.5em;white-space:nowrap}
+header strong{font-size:14px}
+@media(min-width:1001px) and (max-width:1250px){header strong{display:none}}
+.flow{color:var(--mint);margin-top:1em}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:1em;margin:1em 0}
+.compare b{font-size:1.65em;display:block;color:var(--mint)}
+@media(max-width:700px){.compare{grid-template-columns:1fr}}
 button{color:var(--muted);background:none;font:inherit;font-size:.86em;cursor:pointer;border:1px solid transparent;padding:.5em .85em;border-radius:8px}
 button:hover,button.active{background:#163339;color:var(--mint)}
 .outline{border-color:#435563;color:white}
@@ -48,7 +56,7 @@ progress{width:15vw;accent-color:var(--mint);height:6px}
 button:disabled{opacity:.35;cursor:default}
 .push{margin-left:auto}
 .row{margin:.68em 0;font-size:.91em}
-.row span{width:7em}
+.row span{width:8em}
 .row div{flex:1;background:#243646;height:12px;border-radius:3px}
 .row i{display:block;height:100%;background:#7897bd;border-radius:3px}
 .row b{width:5em;text-align:right}
@@ -97,7 +105,7 @@ td,th{padding:.5em}
 <canvas aria-hidden="true"></canvas>
 <div class="label">QWEN2.5-0.5B-INSTRUCT　 /　 POST-TRAINING</div>
 <h1>提升 Qwen2.5 的<br><mark>数学推理能力</mark></h1>
-<p>在单张 RTX 5070 Ti（16 GB）上，从监督微调到在线强化学习，比较 13 组模型的解题准确率与跨域表现。</p>
+<p>单卡 16 GB，起点模型在 221 道难题里只答对 68 道。我从训练数据、奖励分配和答案选择三个角度，追查怎样让它第一次就答对。</p>
 </div>
 <div class="metrics">
 <div>GSM8K 测试集 · GRPO<b><mark>55.04%</mark></b><small>起点 48.60%　→　多答对 85 / 1,319 题</small></div>
@@ -105,37 +113,82 @@ td,th{padding:.5em}
 <div>GSM8K 验证集 · GRPO<b>88.2%</b><small>Pass@8　·　单次贪心为 69.4%</small></div>
 </div>
 </section>
-<section data-name="方法对比">
-<div class="label">E0 – E6　 /　 同一起点，独立训练</div>
-<h2>哪种训练方法让模型多答对了题？</h2>
-<p>固定 Qwen2.5-0.5B-Instruct 初始权重，用验证集做实验选择，再用 GSM8K 测试集和跨域 MATH-500 做终评。</p>
-<div class="grid">
-<article><h3>GSM8K 测试集 · 贪心准确率</h3><div id="bars"></div><small>选取 7 组代表结果，完整 13 组见参数速查。</small></article>
-<article><h3>从模仿解法到在线试错</h3>
-<p><mark>监督微调</mark>　直接学习官方解答后，测试准确率降至 35.48%。筛选模型自己答对的解法做 RSFT，回到 49.66%。</p>
-<p><mark>离线偏好</mark>　DPO 用 3,697 对正误回答学习相对偏好，测试集比起点多答对 16 题。</p>
-<p><mark>在线强化学习</mark>　GRPO 每题生成 8 个回答，根据组内相对奖励更新策略，测试集由 641 题提高到 726 题。</p></article>
-</div>
-<aside>GRPO 在本轮测试中得分最高，比 PPO 多答对 6 题。单种子结果不足以确定两种算法的稳定排名。</aside>
+<section data-name="找瓶颈">
+<div class="label">起点诊断　 /　 GSM8K 验证集</div>
+<h2>模型在哪些题上最有提升空间？</h2>
+<p>我先让起点模型每题采样 8 次，按答对次数固定难度分组。之后所有模型都在同一批题上做单次贪心评测，避免模型进步后题目也跟着换组。</p>
+<div class="scroll"><table>
+<tr><th>初始采样表现</th><th>题数</th><th>贪心答对</th><th>答错</th><th>准确率</th></tr>
+<tr><td>简单 · 对 6–8 次</td><td>122</td><td>118</td><td>4</td><td>96.72%</td></tr>
+<tr><td>中等 · 对 3–5 次</td><td>157</td><td>123</td><td>34</td><td>78.34%</td></tr>
+<tr class="focus"><td>困难 · 对 0–2 次</td><td>221</td><td>68</td><td>153</td><td>30.77%</td></tr>
+</table></div>
+<aside>191 道错题里有 153 道来自困难组，占 80%。因此我用总分判断收益，用难题答对数判断瓶颈有没有缓解。</aside>
+<p class="flow">第一个尝试 → 给模型看正确的解题过程，能让它学会更多难题吗？</p>
 </section>
-<section data-name="单卡训练">
-<div class="label">E1 + E8　 /　 GRPO</div>
-<h2>16 GB 显存，怎么跑完 925 轮？</h2>
-<p>每轮 4 题，每题采样 8 次。用组内奖励均值和标准差计算优势，省去独立价值模型。每批更新两次策略，共生成 29,600 条回答。</p>
+<section data-name="离线学习">
+<div class="label">训练数据　 /　 SFT → RSFT → DPO</div>
+<h2>学完标准解答，反而少答对 66 题</h2>
+<p>官方解答 SFT 让格式失败从 7 次降到 0，截断从 15 次降到 8，但验证集从 309 题掉到 243 题。我换了示范来源，再检查错解能否提供额外信息。</p>
 <div class="grid">
-<article><h3>原生 PyTorch · GRPO</h3>
-<p>FP32 主权重配合 BF16 混合精度、梯度检查点和参考模型 CPU 卸载。训练耗时 <mark>5.80 小时</mark>，峰值已分配显存 <mark>10.31 GiB</mark>。</p>
-<p>共生成 884 万 token，其中约 295 万来自全对或全错的组。这些组没有组内奖励差异，仍计入生成成本。</p></article>
-<article><h3>verl + vLLM + Ray</h3>
-<p>复用同一批 3,700 题和训练顺序，跑通生成、策略更新、权重同步与回载。端到端 <mark>5.88 小时</mark>，Actor 峰值已分配 <mark>9.36 GiB</mark>。</p>
-<p>vLLM 验证从 314 题提高到 344 题，净增的 30 题中有 20 题来自困难组。用原验证器逐条复核 30,600 个训练及评测回答。</p></article>
+<article><h3>验证集贪心准确率</h3><div id="bars"></div></article>
+<article><h3>同一批回答，两种训练信号</h3>
+<p>先给 6,973 道训练题各采样 4 次。RSFT 只学模型自己答对的解法，回升到 304 题，仍比起点少 5 题。</p>
+<p>再取有对有错的 3,697 题。只学相同正例的 RSFT-Matched 答对 298 题；DPO 加入错解做偏好对比，答对 <mark>330 题</mark>。学习率和预热也有变化，32 题差距不能全部归给负例。</p></article>
 </div>
-<aside>HF 贪心验证为 61.8% → 69.4%，vLLM 为 62.8% → 68.8%。各自用同后端基线衡量提升。</aside>
+<aside>DPO 在验证集多答对 21 题，终评只比起点高 1.21 个百分点。下一步我让模型边生成边学习，持续用当前策略产生的错误更新它。</aside>
+</section>
+<section data-name="GRPO">
+<div class="label">在线试错　 /　 从固定偏好对到实时奖励</div>
+<h2>GRPO 多答对的 38 题，33 题来自难题组</h2>
+<p>每题生成 8 条解法，用最终答案判对错。每个回答的奖励减去同题均值，再除以组内标准差。这样，即使一道题只偶尔答对，正确解法也能获得正向更新。</p>
+<div class="scroll"><table>
+<tr><th>验证集</th><th>简单 / 122</th><th>中等 / 157</th><th>困难 / 221</th><th>合计 / 500</th></tr>
+<tr><td>Initial</td><td>118</td><td>123</td><td>68</td><td>309</td></tr>
+<tr><td>DPO</td><td>116</td><td>129</td><td>85</td><td>330</td></tr>
+<tr class="focus"><td>GRPO</td><td>118</td><td>128</td><td>101</td><td>347</td></tr>
+</table></div>
+<aside>离线共享池生成 852 万 token，GRPO 生成 884 万。相近生成成本下，GRPO 比 DPO 多解出 16 道难题。最终 GSM8K 测试也从 DPO 的 49.81% 提到 55.04%。</aside>
+<p class="flow">接着拆开更新规则 → 答案要不要和自己比？长解法和短解法应该怎么分配权重？</p>
+</section>
+<section data-name="RLOO">
+<div class="label">优势估计　 /　 RLOO 与 GRPO</div>
+<h2>给一个回答打分，要把它自己算进基线吗？</h2>
+<p>GRPO 的组均值包含被评价的回答。我用 RLOO 做对照：拿掉当前回答，只跟另外 7 条比，同时关闭标准差缩放。两组都按各自回答长度平均损失。</p>
+<div class="compare">
+<article><h3>假设 8 条解法里只有 1 条正确</h3><b>GRPO　1 − 1/8 = 0.875</b><p>这是正确回答减去组均值后的差。接下来还要除以组内标准差，稀少的正确回答会得到更大的优势。</p></article>
+<article><h3>只看其余 7 条，全部答错</h3><b>RLOO　1 − 0/7 = 1</b><p>正确回答的优势为 1，错误回答为 −1/7。固定组大小时，留一法等于把未标准化的中心化奖励乘以 8/7。</p></article>
+</div>
+<aside>RLOO 验证答对 333 题，比 GRPO 少 14 题。简单题多对 2 题，中等题持平，难题少对 16 题。GSM8K 测试 52.16% 对 55.04%（配对 p = 0.0226）。</aside>
+<p class="flow">留一和关闭标准差缩放同时发生。下一组继续去掉标准差缩放，考察另一种长度处理方式。</p>
+</section>
+<section data-name="Dr.GRPO">
+<div class="label">长度权重　 /　 Dr.GRPO 与 GRPO</div>
+<h2>同样的优势，长解法每一步的权重更小？</h2>
+<p>GRPO 把每条解法的 token 损失除以实际长度。优势相同时，100 token 解法中每个 token 的系数是 400 token 解法的 4 倍。Dr.GRPO 统一除以 512，同时取消组内标准差缩放。</p>
+<div class="scroll"><table>
+<tr><th>训练配置</th><th>验证中等 / 157</th><th>验证困难 / 221</th><th>GSM8K 测试</th><th>MATH-500</th></tr>
+<tr><td>RLOO</td><td>128</td><td>85</td><td>52.16%</td><td>31.6%</td></tr>
+<tr><td>Dr.GRPO</td><td>136</td><td>79</td><td>52.99%</td><td><mark>34.8%</mark></td></tr>
+<tr class="focus"><td>GRPO</td><td>128</td><td>101</td><td>55.04%</td><td>33.4%</td></tr>
+</table></div>
+<aside>Dr.GRPO 比 GRPO 多答对 8 道中等题，却少答对 22 道难题。跨域终评反而多答对 7 题。两项归一化一起变了，单独的长度效应仍待验证。</aside>
+<p class="flow">我保留 GRPO 作为难题基线，继续处理另一个问题：约三分之一的生成 token 来自全对或全错组。</p>
+</section>
+<section data-name="有效更新">
+<div class="label">训练效率　 /　 DAPO 与 PPO 的两种尝试</div>
+<h2>8 条答案全错时，模型还能学到什么？</h2>
+<p>GRPO 有约 295 万个 token 来自零方差组。所有回答的相对优势都是 0，组内对比无法区分好坏。我比较了两种处理方法。</p>
+<div class="grid">
+<article><h3>聚合有差异的样本 · DAPO</h3><p>过滤全对和全错组，把剩余轨迹跨轮凑批。按有效 token 平均损失，上裁剪幅度从 0.20 放宽到 0.28，并移除 KL。</p><p>修复快照后，702 万生成 token 中有 272 万被过滤。训练只用 <mark>3.92 小时</mark>，验证 336 题，比 GRPO 少 11 题。过滤依旧要付生成成本。</p></article>
+<article><h3>学习每一步的预期回报 · PPO</h3><p>共享模型主干，只加 897 个参数的价值头。用实际回报和预测值的差计算优势，同题全错时也可能产生更新信号。</p><p>训练 <mark>5.79 小时</mark>，验证 352 题。比 GRPO 多对 13 道中等题、少对 10 道难题。测试 54.59%，比 GRPO 少 6 题。</p></article>
+</div>
+<aside>我继续追查 DAPO 的退化。无 KL 的修复版把起点模型原本做对的 45 题做错了。加回温和约束能否保住这些题？</aside>
 </section>
 <section data-name="KL 消融">
 <div class="label">E4 + E6　 /　 DAPO v2</div>
 <h2>加入 KL 约束，能少忘多少题？</h2>
-<p>DAPO 过滤全对和全错组后跨轮凑批。我先核查了旧策略概率的计算时机，再固定训练题序，比较 KL 系数 0 和 0.01。</p>
+<p>DAPO 过滤全对和全错组后跨轮凑批。初版加 KL 后验证由 66.6% 升至 70.0%。发现旧概率快照问题后，我固定题序重跑两组，复核这项收益。</p>
 <div class="scroll"><table>
 <tr><th>评测集</th><th>DAPO v2</th><th>DAPO-KL v2</th><th>原对转错题数</th><th>配对 p 值</th></tr>
 <tr><td>GSM8K 验证</td><td>67.2%</td><td>70.6%</td><td>45 → 34</td><td>0.118</td></tr>
@@ -146,12 +199,12 @@ td,th{padding:.5em}
 <article><h3>为什么要修复快照？</h3><p>排队期间策略可能更新。出队时重算旧概率会让概率比的分母发生变化。修复后，采样当轮首次更新前就缓存行为策略的 log 概率。</p></article>
 <article><h3>拆解验证集净增的 17 题</h3><p>相对无 KL 组，多保住 11 道初始模型答对的题，另多解出 6 道原错题。代价是多生成约 95 万 token，多用 43.4 分钟。</p></article>
 </div>
-<aside>三个评测集都观察到遗忘减少。两组准确率差异均未达到 0.05 显著性水平。</aside>
+<aside>三组评测中遗忘都减少了，准确率差异均未达显著。下一步回到 GSM8K 测试得分最高的原生 GRPO，检查多采样能带来多少收益。</aside>
 </section>
 <section data-name="候选排序">
 <div class="label">E7　 /　 BEST-OF-8</div>
 <h2>生成 8 个答案，怎么选出一个？</h2>
-<p>固定每道验证题的 8 个候选，比较按答案投票与按模型分数选择。两种奖励模型各训练 3,697 对，第二组仅替换 390 个负例。</p>
+<p>GRPO 单次贪心答对 347 题，8 次采样覆盖 441 题。我固定候选，比较不同选法。两种奖励模型各训练 3,697 对，第二组仅替换 390 个负例。</p>
 <table>
 <tr><th>选择方法</th><th>Initial 候选</th><th>GRPO 候选</th></tr>
 <tr class="focus"><td>多数投票</td><td>66.2%</td><td>76.8%</td></tr>
@@ -159,11 +212,11 @@ td,th{padding:.5em}
 <tr><td>数值错解优先奖励模型</td><td>63.6%</td><td>71.6%</td></tr>
 <tr><td>DPO 隐式奖励</td><td>51.8%</td><td>63.2%</td></tr>
 </table>
-<aside>GRPO 的 500 道题中，441 道至少有一个正确候选，投票选对 384 道。还有 57 道题已经生成过正确答案，却没选中。</aside>
+<aside>GRPO 的 500 道题中，441 道至少有一个正确候选，投票选对 384 道。另有 57 题没选中正确答案。如果只能生成一次，能否提前训练模型避开它贪心时犯的错？</aside>
 </section>
 <section data-name="偏好优化">
 <div class="label">E9 + E10 + E12　 /　 从多次采样到单次答对</div>
-<h2>把模型最常犯的错拿来训练，会怎样？</h2>
+<h2>把贪心时的错解当负例，能提高单次准确率吗？</h2>
 <p>原 GRPO 有 103 道验证题贪心答错、采样能答对。另从 3,273 道未用于 GRPO 更新的训练题中筛出 517 组三元组。两组 DPO 固定正例和训练顺序，只换负例来源。</p>
 <div class="scroll"><table>
 <tr><th>训练方式</th><th>贪心</th><th>采样 Pass@1</th><th>Pass@8</th><th>8 次全对</th></tr>
@@ -186,7 +239,21 @@ td,th{padding:.5em}
 <article><div class="label">纠错　 /　 05695</div><h3>按 4 ∶ 6 分筹码，第二人占多少？</h3><p>原 GRPO 算出了第一人的份额，回答 40%。它在此前 8 次采样中却全部答对。</p><p>训练后正确对应两人的份额，第二人得到 6 份，合计 10 份。</p><h2><mark>40% → 60%</mark></h2></article>
 <article><div class="label" style="color:#ffb48e">退化　 /　 03500</div><h3>90 分钟跑 12 英里，平均时速是多少？</h3><p>原 GRPO 把 90 分钟换成 1.5 小时，计算 12 ÷ 1.5，得到每小时 8 英里。</p><p>训练后仍能换算时间，却把已知路程再乘 1.5，随后除回来。</p><h2 style="color:#ffb48e">8 → 12 mph</h2></article>
 </div>
-<aside>评估后训练效果时，我同时看三个指标：单次能否答对、多次能否稳定答对、原本答对的题保住了多少。</aside>
+<aside>我的选择：单次解 GSM8K 用原 GRPO（测试 55.04%）；允许生成 8 次时用多数投票（验证 76.8%）。跨域任务优先复核 DAPO-KL v2（MATH 36.0%）。</aside>
+</section>
+<section data-name="工程">
+<div class="label">E1 + E8　 /　 GRPO</div>
+<h2>附录 · 单卡怎么跑完 925 轮？</h2>
+<p>每轮 4 题，每题采样 8 次。用组内奖励均值和标准差计算优势，省去独立价值模型。每批更新两次策略，共生成 29,600 条回答。</p>
+<div class="grid">
+<article><h3>原生 PyTorch · GRPO</h3>
+<p>FP32 主权重配合 BF16 混合精度、梯度检查点和参考模型 CPU 卸载。训练耗时 <mark>5.80 小时</mark>，峰值已分配显存 <mark>10.31 GiB</mark>。</p>
+<p>共生成 884 万 token，其中约 295 万来自全对或全错的组。这些组没有组内奖励差异，仍计入生成成本。</p></article>
+<article><h3>verl + vLLM + Ray</h3>
+<p>复用同一批 3,700 题和训练顺序，跑通生成、策略更新、权重同步与回载。端到端 <mark>5.88 小时</mark>，Actor 峰值已分配 <mark>9.36 GiB</mark>。</p>
+<p>vLLM 验证从 314 题提高到 344 题，净增的 30 题中有 20 题来自困难组。用原验证器逐条复核 30,600 个训练及评测回答。</p></article>
+</div>
+<aside>HF 贪心验证为 61.8% → 69.4%，vLLM 为 62.8% → 68.8%。各自用同后端基线衡量提升。</aside>
 </section>
 </main>
 <footer><span id="count"></span><progress value="1" max="7"></progress><small>← → 切换章节　·　K 参数速查</small>
@@ -198,6 +265,7 @@ td,th{padding:.5em}
 <p>验证 / 测试均为 GSM8K，HF 批量 1 / 32，上限 512 token，精确有理数判分。MATH-500 批量 16，上限 1,024 token，符号验证。旧版 DAPO 保留历史结果，消融使用快照修复版 v2。</p>
 <hr>
 <p><mark>原生 GRPO</mark>　seed 42 ｜ 925 轮 × 4 题 × 8 条 ｜ 1,850 步 ｜ lr 1e−6 ｜ clip 0.2 ｜ KL β 0.02 ｜ 温度 1.0 ｜ top-p 1 ｜ top-k 0 ｜ 显存 allocated / reserved 10.31 / 10.71 GiB。</p>
+<p><mark>RLOO / Dr.GRPO</mark>　均为 925 轮，KL 0.02，关闭标准差缩放。RLOO 用其余 7 条的均值、按实际长度平均；Dr.GRPO 用全部 8 条的均值、固定分母 512。</p>
 <p><mark>DAPO v2 → KL v2</mark>　1,082 → 1,182 步 ｜ 702 → 798 万生成 token ｜ 3.92 → 4.65 小时。固定采样轮数，过滤后更新步数不同。</p>
 <p><mark>E10 两组 DPO</mark>　517 对 ｜ 负例长度差 ≤ 64 token ｜ 1 epoch ｜ batch 8 ｜ 65 步 ｜ lr 5e−7 ｜ β 0.1。完整对照仅 seed 42，均为验证集探索。</p>
 <p><mark>统计</mark>　pp 表示百分点。配对比较使用精确双侧 McNemar 检验，p 值未校正。Pass@1 为温度采样平均正确率，Pass@8 为 8 次中至少答对一次的题目比例。</p>
@@ -217,8 +285,8 @@ for(const [name,val,test,math] of results){
   const row=scores.insertRow()
   if(name==='GRPO') row.className='focus'
   for(const value of [name,(val/5).toFixed(1),score,(math/5).toFixed(1)]) row.insertCell().textContent=value
-  if(['Initial','官方 SFT','RSFT','DPO','GRPO','PPO','DAPO-KL v2'].includes(name)){
-    bars.insertAdjacentHTML('beforeend',`<div class="row"><span>${name}</span><div><i style="width:${score}%;${name==='GRPO'?'background:var(--mint)':''}"></i></div><b>${score}%</b></div>`)
+  if(['Initial','官方 SFT','RSFT','RSFT-Matched','DPO'].includes(name)){
+    bars.insertAdjacentHTML('beforeend',`<div class="row"><span>${name}</span><div><i style="width:${val/5}%;${name==='DPO'?'background:var(--mint)':''}"></i></div><b>${(val/5).toFixed(1)}%</b></div>`)
   }
 }
 const pages=[...document.querySelectorAll('section')]
@@ -237,7 +305,8 @@ function show(index){
     page.classList.toggle('active',i===index)
     tabs[i].classList.toggle('active',i===index)
   })
-  count.textContent='0'+(index+1)+' / 0'+pages.length
+  count.textContent=String(index+1).padStart(2,'0')+' / '+pages.length
+  document.querySelector('progress').max=pages.length
   document.querySelector('progress').value=index+1
   prev.disabled=index===0
   next.textContent=index===pages.length-1?'返回概览':'下一页 →'
