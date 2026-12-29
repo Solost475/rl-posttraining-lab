@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>提升 Qwen2.5 的数学推理能力 · 单卡后训练实验</title>
+<style>
+*{box-sizing:border-box}
+:root{--mint:#62f3ca;--muted:#a6bac9;--line:#293746;--panel:#101e2a}
+body{margin:0;background:#09121d;color:#f4f8fc;font:clamp(16px,1.25vw,23px)/1.65 Inter,"Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+header,footer,nav,.row{display:flex;align-items:center;gap:1em}
+header,footer{padding:0 5vw;height:80px;border-bottom:1px solid var(--line);background:#09121df7}
+header strong{letter-spacing:.08em;font:700 16px monospace}
+mark{background:none;color:var(--mint)}
+header i{display:inline-block;width:22px;height:16px;transform:skew(-24deg);background:repeating-linear-gradient(90deg,var(--mint) 0 5px,transparent 5px 8px);margin-right:12px}
+nav{margin:auto;gap:.2em}
+button{color:var(--muted);background:none;font:inherit;font-size:.86em;cursor:pointer;border:1px solid transparent;padding:.5em .85em;border-radius:8px}
+button:hover,button.active{background:#163339;color:var(--mint)}
+.outline{border-color:#435563;color:white}
+main{width:min(88%,1500px);margin:auto;min-height:calc(100svh - 156px);display:grid;align-content:center;padding:4vh 0}
+section{display:none;position:relative}
+section.active{display:block}
+small,.label{color:var(--muted);font-size:.85em}
+.label{color:var(--mint);font:600 .86em monospace;letter-spacing:.08em}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(48px,5.35vw,96px);line-height:1.17;letter-spacing:-.04em;margin:.34em 0}
+h2{font-size:clamp(32px,3.1vw,65px);line-height:1.3;margin:.35em 0}
+h3{font-size:1.12em;margin-bottom:.5em}
+p{color:#bfd0dd;max-width:58em}
+.hero{position:relative;isolation:isolate;padding:3vh 0 7vh}
+canvas{position:absolute;right:-6%;top:0;width:61%;height:100%;z-index:-1}
+.hero p{max-width:49%}
+.metrics,.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.5em;margin:1.6em 0}
+.metrics{border-top:1px solid #41505f;padding-top:1.25em;margin:0}
+.metrics b{display:block;font-size:clamp(34px,3.45vw,64px);line-height:1.35;letter-spacing:-.035em}
+.grid{grid-template-columns:1fr 1fr}
+article{background:var(--panel);border:1px solid var(--line);padding:1.4em;border-radius:14px}
+article p+p{margin-top:1em}
+table{width:100%;border-collapse:collapse;margin:1.2em 0;text-align:right;white-space:nowrap}
+td,th{padding:.58em .75em;border-bottom:1px solid var(--line)}
+th{font-size:.85em;color:var(--muted);font-weight:500}
+td:first-child,th:first-child{text-align:left}
+tr.focus{background:#123432;color:var(--mint)}
+.scroll{overflow:auto}
+aside{border-left:3px solid var(--mint);padding:.25em 1em;color:#d3e6ef}
+footer{height:76px;border-top:1px solid var(--line);border-bottom:none;position:sticky;bottom:0;font-size:16px}
+progress{width:15vw;accent-color:var(--mint);height:6px}
+.next{background:var(--mint);color:#08261f;font-weight:bold}
+button:disabled{opacity:.35;cursor:default}
+.push{margin-left:auto}
+.row{margin:.68em 0;font-size:.91em}
+.row span{width:7em}
+.row div{flex:1;background:#243646;height:12px;border-radius:3px}
+.row i{display:block;height:100%;background:#7897bd;border-radius:3px}
+.row b{width:5em;text-align:right}
+dialog{background:#101d2a;color:white;border:1px solid #41505f;border-radius:16px;width:min(940px,96%);padding:1.5em;font-size:16px}
+dialog::backdrop{background:#040914db}
+dialog td{padding:.28em .7em}
+dialog button{float:right}
+section{min-width:0}
+@media(min-width:1001px) and (max-height:900px){
+body{font-size:clamp(15px,2vh,18px)}
+main{padding:2vh 0}
+.grid,table{margin:.85em 0}
+article{padding:1em}
+td,th{padding:.38em .7em}
+h2{font-size:2.2em}
+}
+@media(max-width:1000px){
+header{flex-wrap:wrap;height:auto;padding:12px 4%;gap:8px}
+nav{order:3;width:100%;overflow:auto;white-space:nowrap}
+header strong{margin-right:auto}
+.grid{grid-template-columns:1fr}
+main{min-height:calc(100svh - 190px)}
+}
+@media(max-width:700px){
+header strong{font-size:13px}
+.hero p{max-width:100%}
+canvas{opacity:.35;width:90%}
+.hero{padding:1em 0 2em}
+h1{font-size:10vw}
+.metrics{grid-template-columns:1fr;gap:1em}
+footer small,progress{display:none}
+article{padding:1em}
+table{font-size:14px}
+td,th{padding:.5em}
+}
+</style>
+<header>
+<strong><i></i>RL / MATH</strong>
+<nav aria-label="章节"></nav>
+<button class="outline" onclick="reference.showModal()">参数速查</button>
+<button id="fullscreen" aria-label="切换全屏">全屏</button>
+</header>
+<main>
+<section data-name="概览" class="active">
+<div class="hero">
+<canvas aria-hidden="true"></canvas>
+<div class="label">QWEN2.5-0.5B-INSTRUCT　 /　 POST-TRAINING</div>
+<h1>提升 Qwen2.5 的<br><mark>数学推理能力</mark></h1>
+<p>在单张 RTX 5070 Ti（16 GB）上，从监督微调到在线强化学习，比较 13 组模型的解题准确率与跨域表现。</p>
+</div>
+<div class="metrics">
+<div>GSM8K 测试集 · GRPO<b><mark>55.04%</mark></b><small>起点 48.60%　→　多答对 85 / 1,319 题</small></div>
+<div>MATH-500 · DAPO-KL v2<b>36.0%</b><small>起点 31.0%　→　多答对 25 / 500 题</small></div>
+<div>GSM8K 验证集 · GRPO<b>88.2%</b><small>Pass@8　·　单次贪心为 69.4%</small></div>
+</div>
+</section>
+<section data-name="方法对比">
+<div class="label">E0 – E6　 /　 同一起点，独立训练</div>
+<h2>哪种训练方法让模型多答对了题？</h2>
+<p>固定 Qwen2.5-0.5B-Instruct 初始权重，用验证集做实验选择，再用 GSM8K 测试集和跨域 MATH-500 做终评。</p>
+<div class="grid">
+<article><h3>GSM8K 测试集 · 贪心准确率</h3><div id="bars"></div><small>选取 7 组代表结果，完整 13 组见参数速查。</small></article>
+<article><h3>从模仿解法到在线试错</h3>
+<p><mark>监督微调</mark>　直接学习官方解答后，测试准确率降至 35.48%。筛选模型自己答对的解法做 RSFT，回到 49.66%。</p>
+<p><mark>离线偏好</mark>　DPO 用 3,697 对正误回答学习相对偏好，测试集比起点多答对 16 题。</p>
+<p><mark>在线强化学习</mark>　GRPO 每题生成 8 个回答，根据组内相对奖励更新策略，测试集由 641 题提高到 726 题。</p></article>
+</div>
+<aside>GRPO 在本轮测试中得分最高，比 PPO 多答对 6 题。单种子结果不足以确定两种算法的稳定排名。</aside>
+</section>
+<section data-name="单卡训练">
+<div class="label">E1 + E8　 /　 GRPO</div>
+<h2>16 GB 显存，怎么跑完 925 轮？</h2>
+<p>每轮 4 题，每题采样 8 次。用组内奖励均值和标准差计算优势，省去独立价值模型。每批更新两次策略，共生成 29,600 条回答。</p>
+<div class="grid">
+<article><h3>原生 PyTorch · GRPO</h3>
+<p>FP32 主权重配合 BF16 混合精度、梯度检查点和参考模型 CPU 卸载。训练耗时 <mark>5.80 小时</mark>，峰值已分配显存 <mark>10.31 GiB</mark>。</p>
+<p>共生成 884 万 token，其中约 295 万来自全对或全错的组。这些组没有组内奖励差异，仍计入生成成本。</p></article>
+<article><h3>verl + vLLM + Ray</h3>
+<p>复用同一批 3,700 题和训练顺序，跑通生成、策略更新、权重同步与回载。端到端 <mark>5.88 小时</mark>，Actor 峰值已分配 <mark>9.36 GiB</mark>。</p>
+<p>vLLM 验证从 314 题提高到 344 题，净增的 30 题中有 20 题来自困难组。用原验证器逐条复核 30,600 个训练及评测回答。</p></article>
+</div>
+<aside>HF 贪心验证为 61.8% → 69.4%，vLLM 为 62.8% → 68.8%。各自用同后端基线衡量提升。</aside>
+</section>
+<section data-name="KL 消融">
+<div class="label">E4 + E6　 /　 DAPO v2</div>
+<h2>加入 KL 约束，能少忘多少题？</h2>
+<p>DAPO 过滤全对和全错组后跨轮凑批。我先核查了旧策略概率的计算时机，再固定训练题序，比较 KL 系数 0 和 0.01。</p>
+<div class="scroll"><table>
+<tr><th>评测集</th><th>DAPO v2</th><th>DAPO-KL v2</th><th>原对转错题数</th><th>配对 p 值</th></tr>
+<tr><td>GSM8K 验证</td><td>67.2%</td><td>70.6%</td><td>45 → 34</td><td>0.118</td></tr>
+<tr class="focus"><td>GSM8K 测试</td><td>52.54%</td><td>54.21%</td><td>152 → 125</td><td>0.233</td></tr>
+<tr><td>MATH-500</td><td>35.0%</td><td>36.0%</td><td>48 → 36</td><td>0.691</td></tr>
+</table></div>
+<div class="grid">
+<article><h3>为什么要修复快照？</h3><p>排队期间策略可能更新。出队时重算旧概率会让概率比的分母发生变化。修复后，采样当轮首次更新前就缓存行为策略的 log 概率。</p></article>
+<article><h3>拆解验证集净增的 17 题</h3><p>相对无 KL 组，多保住 11 道初始模型答对的题，另多解出 6 道原错题。代价是多生成约 95 万 token，多用 43.4 分钟。</p></article>
+</div>
+<aside>三个评测集都观察到遗忘减少。两组准确率差异均未达到 0.05 显著性水平。</aside>
+</section>
+<section data-name="候选排序">
+<div class="label">E7　 /　 BEST-OF-8</div>
+<h2>生成 8 个答案，怎么选出一个？</h2>
+<p>固定每道验证题的 8 个候选，比较按答案投票与按模型分数选择。两种奖励模型各训练 3,697 对，第二组仅替换 390 个负例。</p>
+<table>
+<tr><th>选择方法</th><th>Initial 候选</th><th>GRPO 候选</th></tr>
+<tr class="focus"><td>多数投票</td><td>66.2%</td><td>76.8%</td></tr>
+<tr><td>混合负例奖励模型</td><td>66.4%</td><td>73.8%</td></tr>
+<tr><td>数值错解优先奖励模型</td><td>63.6%</td><td>71.6%</td></tr>
+<tr><td>DPO 隐式奖励</td><td>51.8%</td><td>63.2%</td></tr>
+</table>
+<aside>GRPO 的 500 道题中，441 道至少有一个正确候选，投票选对 384 道。还有 57 道题已经生成过正确答案，却没选中。</aside>
+</section>
+<section data-name="偏好优化">
+<div class="label">E9 + E10 + E12　 /　 从多次采样到单次答对</div>
+<h2>把模型最常犯的错拿来训练，会怎样？</h2>
+<p>原 GRPO 有 103 道验证题贪心答错、采样能答对。另从 3,273 道未用于 GRPO 更新的训练题中筛出 517 组三元组。两组 DPO 固定正例和训练顺序，只换负例来源。</p>
+<div class="scroll"><table>
+<tr><th>训练方式</th><th>贪心</th><th>采样 Pass@1</th><th>Pass@8</th><th>8 次全对</th></tr>
+<tr><td>原 GRPO</td><td>69.4%</td><td>61.10%</td><td>88.2%</td><td>134 题</td></tr>
+<tr><td>正例微调</td><td>68.2%</td><td>60.80%</td><td>88.8%</td><td>127 题</td></tr>
+<tr><td>DPO · 采样错解</td><td>68.8%</td><td>61.30%</td><td>88.4%</td><td>144 题</td></tr>
+<tr class="focus"><td>DPO · 贪心错解</td><td>69.8%</td><td>54.25%</td><td>88.0%</td><td>84 题</td></tr>
+</table></div>
+<div class="grid">
+<article><h3>纠错 38 题，也丢掉 36 题</h3><p>相对原 GRPO，贪心负例组净增 2 题。相对采样负例组，改对 42 题、退化 37 题，配对 p = 0.653。</p></article>
+<article><h3>覆盖率接近，成功次数却下降</h3><p>对比两组 DPO，贪心负例组在 4,000 次采样中少答对 282 次。Pass@8 只看每题是否至少成功一次，两组仅差 2 题。</p></article>
+</div>
+<aside>本轮保留原 GRPO 作为单次解题基线。后续值得验证的问题是，纠错时能否同时保住原本答对的题。</aside>
+</section>
+<section data-name="案例复盘">
+<div class="label">E12　 /　 GSM8K 验证集逐题复核</div>
+<h2>净增两题，背后发生了哪些变化？</h2>
+<p>同一道题，对照原 GRPO 与贪心负例 DPO 的贪心输出。以下为解题过程摘要。</p>
+<div class="grid">
+<article><div class="label">纠错　 /　 05695</div><h3>按 4 ∶ 6 分筹码，第二人占多少？</h3><p>原 GRPO 算出了第一人的份额，回答 40%。它在此前 8 次采样中却全部答对。</p><p>训练后正确对应两人的份额，第二人得到 6 份，合计 10 份。</p><h2><mark>40% → 60%</mark></h2></article>
+<article><div class="label" style="color:#ffb48e">退化　 /　 03500</div><h3>90 分钟跑 12 英里，平均时速是多少？</h3><p>原 GRPO 把 90 分钟换成 1.5 小时，计算 12 ÷ 1.5，得到每小时 8 英里。</p><p>训练后仍能换算时间，却把已知路程再乘 1.5，随后除回来。</p><h2 style="color:#ffb48e">8 → 12 mph</h2></article>
+</div>
+<aside>评估后训练效果时，我同时看三个指标：单次能否答对、多次能否稳定答对、原本答对的题保住了多少。</aside>
+</section>
+</main>
+<footer><span id="count"></span><progress value="1" max="7"></progress><small>← → 切换章节　·　K 参数速查</small>
+<button class="push outline" id="prev">← 上一页</button><button class="next" id="next">下一页 →</button></footer>
+<dialog id="reference">
+<button class="outline" onclick="reference.close()">关闭 ×</button>
+<h3>参数速查 · 贪心准确率（%）</h3>
+<div class="scroll"><table id="scores"><tr><th>模型</th><th>验证 500</th><th>测试 1,319</th><th>MATH 500</th></tr></table></div>
+<p>验证 / 测试均为 GSM8K，HF 批量 1 / 32，上限 512 token，精确有理数判分。MATH-500 批量 16，上限 1,024 token，符号验证。旧版 DAPO 保留历史结果，消融使用快照修复版 v2。</p>
+<hr>
+<p><mark>原生 GRPO</mark>　seed 42 ｜ 925 轮 × 4 题 × 8 条 ｜ 1,850 步 ｜ lr 1e−6 ｜ clip 0.2 ｜ KL β 0.02 ｜ 温度 1.0 ｜ top-p 1 ｜ top-k 0 ｜ 显存 allocated / reserved 10.31 / 10.71 GiB。</p>
+<p><mark>DAPO v2 → KL v2</mark>　1,082 → 1,182 步 ｜ 702 → 798 万生成 token ｜ 3.92 → 4.65 小时。固定采样轮数，过滤后更新步数不同。</p>
+<p><mark>E10 两组 DPO</mark>　517 对 ｜ 负例长度差 ≤ 64 token ｜ 1 epoch ｜ batch 8 ｜ 65 步 ｜ lr 5e−7 ｜ β 0.1。完整对照仅 seed 42，均为验证集探索。</p>
+<p><mark>统计</mark>　pp 表示百分点。配对比较使用精确双侧 McNemar 检验，p 值未校正。Pass@1 为温度采样平均正确率，Pass@8 为 8 次中至少答对一次的题目比例。</p>
+<p><mark>分工</mark>　我负责实验设计、预算对齐、人工核验和结论分析。AI 实现白盒 PyTorch 代码，DPO 与 GRPO 对照 TRL 1.20.0 做数值检查。</p>
+<small>数据来源　reports/final_runs · reports/notes/learning_notes.md · E7–E12 阶段记录</small>
+</dialog>
+<script>
+const results = [
+  ['Initial',309,641,155],['官方 SFT',243,468,68],['RSFT',304,655,154],
+  ['RSFT-Matched',298,647,144],['DPO',330,657,162],['GRPO',347,726,167],
+  ['Dr.GRPO',335,699,174],['RLOO',333,688,158],['PPO',352,720,168],
+  ['DAPO 旧版',333,718,165],['DAPO-KL 旧版',350,711,181],
+  ['DAPO v2',336,693,175],['DAPO-KL v2',353,715,180]
+]
+for(const [name,val,test,math] of results){
+  const score=(100*test/1319).toFixed(2)
+  const row=scores.insertRow()
+  if(name==='GRPO') row.className='focus'
+  for(const value of [name,(val/5).toFixed(1),score,(math/5).toFixed(1)]) row.insertCell().textContent=value
+  if(['Initial','官方 SFT','RSFT','DPO','GRPO','PPO','DAPO-KL v2'].includes(name)){
+    bars.insertAdjacentHTML('beforeend',`<div class="row"><span>${name}</span><div><i style="width:${score}%;${name==='GRPO'?'background:var(--mint)':''}"></i></div><b>${score}%</b></div>`)
+  }
+}
+const pages=[...document.querySelectorAll('section')]
+const tabs=pages.map((page,index)=>{
+  const tab=document.createElement('button')
+  tab.textContent=page.dataset.name
+  tab.onclick=()=>show(index)
+  document.querySelector('nav').append(tab)
+  return tab
+})
+let current=0
+function show(index){
+  if(!pages[index]) return
+  current=index
+  pages.forEach((page,i)=>{
+    page.classList.toggle('active',i===index)
+    tabs[i].classList.toggle('active',i===index)
+  })
+  count.textContent='0'+(index+1)+' / 0'+pages.length
+  document.querySelector('progress').value=index+1
+  prev.disabled=index===0
+  next.textContent=index===pages.length-1?'返回概览':'下一页 →'
+  tabs[index].scrollIntoView({inline:'nearest',block:'nearest'})
+  window.scrollTo(0,0)
+  if(index===0) drawSurface()
+}
+prev.onclick=()=>show(current-1)
+next.onclick=()=>show((current+1)%pages.length)
+fullscreen.onclick=async()=>{
+  if(document.fullscreenElement) await document.exitFullscreen()
+  else await document.documentElement.requestFullscreen()
+}
+document.onfullscreenchange=()=>fullscreen.textContent=document.fullscreenElement?'退出全屏':'全屏'
+document.onkeydown=e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey) return
+  if(e.key.toLowerCase()==='k') reference.open?reference.close():reference.showModal()
+  if(reference.open) return
+  if(e.key==='ArrowRight') show(current+1)
+  if(e.key==='ArrowLeft') show(current-1)
+}
+// 仅作封面装饰的数学曲面。
+function drawSurface(){
+  const canvas=document.querySelector('canvas')
+  const ctx=canvas.getContext('2d')
+  canvas.width=canvas.clientWidth*2
+  canvas.height=canvas.clientHeight*2
+  ctx.scale(canvas.width/760,canvas.height/420)
+  for(let z=-40;z<=40;z++){
+    ctx.beginPath()
+    for(let x=0;x<=760;x+=4){
+      const u=x-440-z*2
+      const peak=245*Math.exp(-((u/103)**2+(z/23)**2))
+      const wave=45*Math.sin(x/63+z/17)*Math.cos(z/21)
+      ctx.lineTo(x,290+z*2.3-peak+wave)
+    }
+    const fade=ctx.createLinearGradient(0,0,760,0)
+    fade.addColorStop(0,'transparent')
+    fade.addColorStop(.5,z<0?'#5288be':'#60efcc')
+    fade.addColorStop(1,'transparent')
+    ctx.strokeStyle=fade
+    ctx.stroke()
+    ctx.lineTo(760,420)
+    ctx.lineTo(0,420)
+    ctx.fillStyle='#09121d'
+    ctx.fill()
+  }
+}
+window.onresize=()=>{if(current===0) drawSurface()}
+show(0)
+</script>
+</html>
